@@ -1,13 +1,19 @@
+
+
 using System.Linq.Expressions;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 using StoreX.Api.Infrastructure.Persistence.Auditing;
+using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Modules.Organization.Entities;
 using StoreX.Api.Shared;
 
 namespace StoreX.Api.Infrastructure.Persistence;
 
-public sealed class StoreXDbContext : DbContext
+public sealed class StoreXDbContext
+    : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>
 {
     public StoreXDbContext(
         DbContextOptions<StoreXDbContext> options)
@@ -18,15 +24,41 @@ public sealed class StoreXDbContext : DbContext
     public DbSet<Branch> Branches => Set<Branch>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Permission> Permissions => Set<Permission>();
+
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
+        // Identity tables
+        modelBuilder.Entity<ApplicationUser>()
+            .ToTable("Users", "identity");
+
+        modelBuilder.Entity<ApplicationRole>()
+            .ToTable("Roles", "identity");
+
+        modelBuilder.Entity<IdentityUserRole<Guid>>()
+            .ToTable("UserRoles", "identity");
+
+        modelBuilder.Entity<IdentityUserClaim<Guid>>()
+            .ToTable("UserClaims", "identity");
+
+        modelBuilder.Entity<IdentityUserLogin<Guid>>()
+            .ToTable("UserLogins", "identity");
+
+        modelBuilder.Entity<IdentityRoleClaim<Guid>>()
+            .ToTable("RoleClaims", "identity");
+
+        modelBuilder.Entity<IdentityUserToken<Guid>>()
+            .ToTable("UserTokens", "identity");
+
         modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(StoreXDbContext).Assembly);
 
-        // Apply a global soft-delete filter to all applicable entities.
+        // Apply a global soft-delete filter to applicable entities.
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
             if (!typeof(ISoftDeletable).IsAssignableFrom(entityType.ClrType))
@@ -53,5 +85,8 @@ public sealed class StoreXDbContext : DbContext
             modelBuilder.Entity(entityType.ClrType)
                 .HasQueryFilter(filter);
         }
+        // Apply soft-delete filter to refresh tokens
+        modelBuilder.Entity<RefreshToken>()
+            .HasQueryFilter(token => !token.User.IsDeleted);
     }
 }

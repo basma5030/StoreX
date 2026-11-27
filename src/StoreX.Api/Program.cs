@@ -1,25 +1,77 @@
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
-
 using StoreX.Api.Infrastructure;
+using StoreX.Api.Infrastructure.Exceptions;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Infrastructure.Persistence.Auditing;
 using StoreX.Api.Infrastructure.Seeding;
+using StoreX.Api.Modules.Identity.Application;
+using StoreX.Api.Modules.Identity.Contracts;
+using StoreX.Api.Modules.Identity.Domain;
+using StoreX.Api.Modules.Identity.Endpoints;
+using StoreX.Api.Modules.Identity.Seeding;
 using StoreX.Api.Modules.Organization.Application;
 using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Modules.Organization.Endpoints;
 using StoreX.Api.Modules.Organization.Seeding;
 using StoreX.Api.Shared;
-using StoreX.Api.Infrastructure.Exceptions;
+
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
 builder.Services.AddHttpContextAccessor();
+// Register ASP.NET Core Identity
+builder.Services
+    .AddIdentityCore<ApplicationUser>()
+    .AddRoles<ApplicationRole>()
+    .AddEntityFrameworkStores<StoreXDbContext>()
+    .AddDefaultTokenProviders();
+
+// Register JWT Authentication
+var jwtSettings = builder.Configuration.GetSection("Jwt");
+
+var secretKey = jwtSettings["SecretKey"]
+    ?? throw new InvalidOperationException("JWT SecretKey is missing.");
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtSettings["Issuer"],
+            ValidAudience = jwtSettings["Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(secretKey))
+        };
+    });
+builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(IdentityAuthorization.AdminOnly, policy =>
+        policy.RequireRole(IdentityRoles.Admin));
+
+   
+});
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddScoped<IUserLookup, UserLookup>();
+builder.Services.AddScoped<AuthenticationService>();
+builder.Services.AddScoped<UserManagementService>();
 
 builder.Services.AddSingleton<IClock, SystemClock>();
 
@@ -27,6 +79,7 @@ builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddScoped<StoreXSeederRunner>();
 
 builder.Services.AddStoreXSeeder<OrganizationSeeder>();
+builder.Services.AddStoreXSeeder<IdentityPermissionSeeder>();
 builder.Services.AddScoped<BranchService>();
 builder.Services.AddScoped<IBranchService>(
     serviceProvider => serviceProvider.GetRequiredService<BranchService>());
@@ -38,6 +91,7 @@ builder.Services.AddOpenApi();
 
 // Register Audit Infrastructure
 builder.Services.AddScoped<AuditSaveChangesInterceptor>();
+builder.Services.AddScoped<IdentityPermissionSeeder>();
 
 // Register StoreX database context
 var connectionString = builder.Configuration
@@ -68,6 +122,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     var dbContext = scope.ServiceProvider
         .GetRequiredService<StoreXDbContext>();
 
+
     if (app.Environment.IsEnvironment("Testing"))
     {
         await dbContext.Database.EnsureCreatedAsync();
@@ -84,6 +139,10 @@ await using (var scope = app.Services.CreateAsyncScope())
 
 app.Logger.LogInformation(
     "StoreX database initialization completed successfully.");
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapIdentityEndpoints();
+app.MapUserManagementEndpoints();
 
 // Configure HTTP request pipeline
 if (app.Environment.IsDevelopment())
