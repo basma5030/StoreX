@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using StoreX.Api.Infrastructure.Persistence.Auditing;
 using StoreX.Api.Modules.Organization.Entities;
 using StoreX.Api.Shared;
-
+using StoreX.Api.Modules.Catalog.Domain;
 namespace StoreX.Api.Infrastructure.Persistence;
 
 public sealed class StoreXDbContext : DbContext
@@ -19,6 +19,11 @@ public sealed class StoreXDbContext : DbContext
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    public DbSet<Category> Categories => Set<Category>();
+
+    public DbSet<Unit> Units => Set<Unit>();
+
+    public DbSet<Item> Items => Set<Item>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
