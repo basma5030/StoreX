@@ -10,6 +10,8 @@ using StoreX.Api.Modules.Organization.Application;
 using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Modules.Organization.Endpoints;
 using StoreX.Api.Modules.Organization.Seeding;
+using StoreX.Api.Modules.Catalog.Application;
+using StoreX.Api.Modules.Catalog.Endpoints;
 using StoreX.Api.Shared;
 using StoreX.Api.Infrastructure.Exceptions;
 
@@ -32,6 +34,9 @@ builder.Services.AddScoped<IBranchService>(
     serviceProvider => serviceProvider.GetRequiredService<BranchService>());
 builder.Services.AddScoped<IBranchLookup>(
     serviceProvider => serviceProvider.GetRequiredService<BranchService>());
+builder.Services.AddScoped<CategoryService>();
+builder.Services.AddScoped<ICategoryService>(
+    serviceProvider => serviceProvider.GetRequiredService<CategoryService>());
 
 // Register application services
 builder.Services.AddOpenApi();
@@ -97,7 +102,7 @@ app.UseHttpsRedirection();
 // Health Check Endpoint
 app.MapHealthChecks("/health");
 app.MapBranchEndpoints();
-
+app.MapCategoryEndpoints();
 app.Run();
 
 public partial class Program { }
