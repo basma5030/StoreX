@@ -1,0 +1,13 @@
+using StoreX.Api.Modules.Identity.Domain;
+
+namespace StoreX.Api.Modules.Identity.Application.Abstractions;
+
+public interface IIdentityUserQuery
+{
+    Task<IReadOnlyList<UserResponse>> GetAllActiveAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApplicationUser?> FindIncludingDeletedAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+}
