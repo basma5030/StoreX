@@ -2,41 +2,50 @@ using Microsoft.AspNetCore.Identity;
 using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Shared;
-using StoreX.Api.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using StoreX.Api.Modules.Organization.Contracts;
 
 namespace StoreX.Api.Modules.Identity.Application;
 
 public sealed class UserManagementService
 {
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly RoleManager<ApplicationRole> _roleManager;
     private readonly IClock _clock;
     private readonly ICurrentUser _currentUser;
     private readonly IIdentityUserQuery _userQuery;
     private readonly IRefreshTokenStore _refreshTokenStore;
     private readonly IIdentityTransaction _identityTransaction;
-    private readonly StoreXDbContext _dbContext;
+    private readonly IIdentityPermissionStore _permissionStore;
+    private readonly IBranchLookup _branchLookup;
 
     public UserManagementService(
      UserManager<ApplicationUser> userManager,
+     RoleManager<ApplicationRole> roleManager,
      IClock clock,
      ICurrentUser currentUser,
      IIdentityUserQuery userQuery,
      IRefreshTokenStore refreshTokenStore,
      IIdentityTransaction identityTransaction,
-     StoreXDbContext dbContext)
+     IIdentityPermissionStore permissionStore,
+     IBranchLookup branchLookup)
     {
         _userManager = userManager;
+        _roleManager = roleManager;
         _clock = clock;
         _currentUser = currentUser;
         _userQuery = userQuery;
         _refreshTokenStore = refreshTokenStore;
         _identityTransaction = identityTransaction;
-        _dbContext = dbContext;
+        _permissionStore = permissionStore;
+        _branchLookup = branchLookup;
     }
     public async Task<Result<UserResponse>> CreateUserAsync(
     CreateUserRequest request)
     {
+        var branchError = await ValidateBranchAsync(request.BranchId);
+        if (branchError is not null)
+            return Result<UserResponse>.Failure(branchError);
+
         var user = new ApplicationUser
         {
             UserName = request.UserName,
@@ -103,6 +112,10 @@ public sealed class UserManagementService
             return Result<UserResponse>.Failure(
                 new Error("Identity.UserNotFound", "User was not found."));
         }
+
+        var branchError = await ValidateBranchAsync(request.BranchId);
+        if (branchError is not null)
+            return Result<UserResponse>.Failure(branchError);
 
         user.DisplayName = request.DisplayName;
         user.Email = request.Email;
@@ -328,10 +341,18 @@ public sealed class UserManagementService
                 new Error("Identity.InvalidRole", "Invalid role name."));
         }
 
-        if (!await _dbContext.Roles.AnyAsync(role => role.Name == roleName))
+        var role = await _roleManager.FindByNameAsync(roleName);
+
+        if (role is null)
         {
             return Result.Failure(
                 new Error("Identity.RoleNotFound", "Role was not found."));
+        }
+
+        if (!role.IsActive)
+        {
+            return Result.Failure(
+                new Error("Identity.RoleInactive", "Cannot assign an inactive role."));
         }
 
         if (await _userManager.IsInRoleAsync(user, roleName))
@@ -367,6 +388,11 @@ public sealed class UserManagementService
             return Result.Failure(
                 new Error("Identity.InvalidRole", "Invalid role name."));
         }
+        if (!await _userManager.IsInRoleAsync(user, roleName))
+        {
+            return Result.Success();
+        }
+
         if (roleName == IdentityRoles.Admin && user.IsActive)
         {
             var admins = await _userManager.GetUsersInRoleAsync(
@@ -381,11 +407,6 @@ public sealed class UserManagementService
                         "Identity.CannotRemoveLastAdmin",
                         "Cannot remove the Admin role from the last active administrator."));
             }
-        }
-
-        if (!await _userManager.IsInRoleAsync(user, roleName))
-        {
-            return Result.Success();
         }
 
         var result = await _userManager.RemoveFromRoleAsync(user, roleName);
@@ -411,17 +432,13 @@ public sealed class UserManagementService
     }
     public async Task<IReadOnlyList<Permission>> GetPermissionsAsync()
     {
-        return await _dbContext.Set<Permission>()
-            .AsNoTracking()
-            .OrderBy(permission => permission.Code)
-            .ToListAsync();
+        return await _permissionStore.GetAllAsync();
     }
     public async Task<Result> AssignPermissionToRoleAsync(
-    Guid roleId,
-    Guid permissionId)
+        Guid roleId,
+        Guid permissionId)
     {
-        var role = await _dbContext.Roles
-            .FirstOrDefaultAsync(role => role.Id == roleId);
+        var role = await _roleManager.FindByIdAsync(roleId.ToString());
 
         if (role is null)
         {
@@ -429,8 +446,13 @@ public sealed class UserManagementService
                 new Error("Identity.RoleNotFound", "Role was not found."));
         }
 
-        var permission = await _dbContext.Set<Permission>()
-            .FirstOrDefaultAsync(permission => permission.Id == permissionId);
+        if (!role.IsActive)
+        {
+            return Result.Failure(
+                new Error("Identity.RoleInactive", "Cannot assign permissions to an inactive role."));
+        }
+
+        var permission = await _permissionStore.GetByIdAsync(permissionId);
 
         if (permission is null)
         {
@@ -438,32 +460,26 @@ public sealed class UserManagementService
                 new Error("Identity.PermissionNotFound", "Permission was not found."));
         }
 
-        var alreadyAssigned = await _dbContext.Set<RolePermission>()
-            .AnyAsync(rp =>
-                rp.RoleId == roleId &&
-                rp.PermissionId == permissionId);
+        var alreadyAssigned = await _permissionStore.IsAssignedAsync(
+            roleId,
+            permissionId);
 
         if (alreadyAssigned)
             return Result.Success();
 
-        _dbContext.Set<RolePermission>().Add(new RolePermission
-        {
-            RoleId = roleId,
-            PermissionId = permissionId
-        });
+        _permissionStore.AddToRole(roleId, permissionId);
 
-        await _dbContext.SaveChangesAsync();
+        await _permissionStore.SaveChangesAsync();
 
         return Result.Success();
     }
     public async Task<Result> RemovePermissionFromRoleAsync(
-    Guid roleId,
-    Guid permissionId)
+        Guid roleId,
+        Guid permissionId)
     {
-        var rolePermission = await _dbContext.Set<RolePermission>()
-            .FirstOrDefaultAsync(rp =>
-                rp.RoleId == roleId &&
-                rp.PermissionId == permissionId);
+        var rolePermission = await _permissionStore.GetRolePermissionAsync(
+            roleId,
+            permissionId);
 
         if (rolePermission is null)
         {
@@ -473,21 +489,39 @@ public sealed class UserManagementService
                     "Permission is not assigned to this role."));
         }
 
-        _dbContext.Set<RolePermission>().Remove(rolePermission);
+        _permissionStore.RemoveFromRole(rolePermission);
 
-        await _dbContext.SaveChangesAsync();
+        await _permissionStore.SaveChangesAsync();
 
         return Result.Success();
     }
     public async Task<IReadOnlyList<Permission>> GetRolePermissionsAsync(
-    Guid roleId)
+        Guid roleId)
     {
-        return await _dbContext.Set<RolePermission>()
-            .AsNoTracking()
-            .Where(rp => rp.RoleId == roleId)
-            .Select(rp => rp.Permission)
-            .OrderBy(permission => permission.Code)
-            .ToListAsync();
+        return await _permissionStore.GetByRoleIdAsync(roleId);
+    }
+
+    private async Task<Error?> ValidateBranchAsync(Guid? branchId)
+    {
+        if (branchId is null)
+            return null;
+
+        var branch = await _branchLookup.FindByIdAsync(branchId.Value);
+
+        if (branch is null)
+        {
+            return new Error(
+                "Identity.BranchNotFound",
+                "Branch was not found.");
+        }
+
+        if (!branch.IsActive)
+        {
+            return new Error(
+                "Identity.BranchInactive",
+                "Cannot assign a user to an inactive branch.");
+        }
+
+        return null;
     }
 }
-

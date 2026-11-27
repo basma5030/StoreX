@@ -23,6 +23,8 @@ public interface IIdentityPermissionStore
 
     void AddToRole(Guid roleId, Guid permissionId);
 
+    void RemoveFromRole(RolePermission rolePermission);
+
     Task<RolePermission?> GetRolePermissionAsync(
         Guid roleId,
         Guid permissionId,

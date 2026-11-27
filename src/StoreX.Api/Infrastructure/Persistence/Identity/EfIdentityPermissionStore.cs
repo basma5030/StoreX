@@ -88,6 +88,11 @@ public sealed class EfIdentityPermissionStore : IIdentityPermissionStore
         });
     }
 
+    public void RemoveFromRole(RolePermission rolePermission)
+    {
+        _dbContext.RolePermissions.Remove(rolePermission);
+    }
+
     public Task<RolePermission?> GetRolePermissionAsync(
         Guid roleId,
         Guid permissionId,

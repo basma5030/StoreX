@@ -75,6 +75,7 @@ builder.Services.AddScoped<IUserLookup, EfUserLookup>();
 builder.Services.AddScoped<IIdentityUserQuery, EfIdentityUserQuery>();
 builder.Services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
 builder.Services.AddScoped<IIdentityTransaction, EfIdentityTransaction>();
+builder.Services.AddScoped<IIdentityPermissionStore, EfIdentityPermissionStore>();
 builder.Services.AddScoped<AuthenticationService>();
 builder.Services.AddScoped<UserManagementService>();
 
