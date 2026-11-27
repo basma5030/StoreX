@@ -13,6 +13,7 @@ using StoreX.Api.Infrastructure.Persistence.Identity;
 using StoreX.Api.Infrastructure.Persistence.Auditing;
 using StoreX.Api.Infrastructure.Seeding;
 using StoreX.Api.Modules.Identity.Application;
+using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Modules.Identity.Contracts;
 using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Modules.Identity.Endpoints;
@@ -71,6 +72,9 @@ builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProv
 
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 builder.Services.AddScoped<IUserLookup, EfUserLookup>();
+builder.Services.AddScoped<IIdentityUserQuery, EfIdentityUserQuery>();
+builder.Services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
+builder.Services.AddScoped<IIdentityTransaction, EfIdentityTransaction>();
 builder.Services.AddScoped<AuthenticationService>();
 builder.Services.AddScoped<UserManagementService>();
 

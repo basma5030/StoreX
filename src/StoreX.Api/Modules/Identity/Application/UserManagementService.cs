@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using StoreX.Api.Modules.Identity.Domain;
+using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Shared;
 using StoreX.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -11,17 +12,26 @@ public sealed class UserManagementService
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IClock _clock;
     private readonly ICurrentUser _currentUser;
+    private readonly IIdentityUserQuery _userQuery;
+    private readonly IRefreshTokenStore _refreshTokenStore;
+    private readonly IIdentityTransaction _identityTransaction;
     private readonly StoreXDbContext _dbContext;
 
     public UserManagementService(
      UserManager<ApplicationUser> userManager,
      IClock clock,
      ICurrentUser currentUser,
+     IIdentityUserQuery userQuery,
+     IRefreshTokenStore refreshTokenStore,
+     IIdentityTransaction identityTransaction,
      StoreXDbContext dbContext)
     {
         _userManager = userManager;
         _clock = clock;
         _currentUser = currentUser;
+        _userQuery = userQuery;
+        _refreshTokenStore = refreshTokenStore;
+        _identityTransaction = identityTransaction;
         _dbContext = dbContext;
     }
     public async Task<Result<UserResponse>> CreateUserAsync(
@@ -132,14 +142,13 @@ public sealed class UserManagementService
                 new Error("Identity.UserNotFound", "User was not found."));
         }
 
+        await using var transaction = await _identityTransaction.BeginAsync();
+
         user.IsActive = false;
         user.UpdatedAtUtc = _clock.UtcNow;
         user.UpdatedBy = _currentUser.UserId?.ToString();
 
-        var tokens = await _dbContext.Set<RefreshToken>()
-            .Where(token => token.UserId == userId &&
-                            token.RevokedAtUtc == null)
-            .ToListAsync();
+        var tokens = await _refreshTokenStore.GetUnrevokedByUserIdAsync(userId);
 
         foreach (var token in tokens)
         {
@@ -158,7 +167,8 @@ public sealed class UserManagementService
                 new Error("Identity.UserDeactivationFailed", description));
         }
 
-        await _dbContext.SaveChangesAsync();
+        await _refreshTokenStore.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Result.Success();
     }
@@ -206,6 +216,7 @@ public sealed class UserManagementService
             return Result.Failure(
                 new Error("Identity.UserNotFound", "User was not found."));
         }
+
         var roles = await _userManager.GetRolesAsync(user);
 
         if (user.IsActive && roles.Contains(IdentityRoles.Admin))
@@ -224,6 +235,7 @@ public sealed class UserManagementService
             }
         }
 
+        await using var transaction = await _identityTransaction.BeginAsync();
 
         user.IsActive = false;
         user.IsDeleted = true;
@@ -244,26 +256,23 @@ public sealed class UserManagementService
                 new Error("Identity.UserArchiveFailed", description));
         }
 
-        var tokens = await _dbContext.Set<RefreshToken>()
-            .IgnoreQueryFilters()
-            .Where(token => token.UserId == userId &&
-                            token.RevokedAtUtc == null)
-            .ToListAsync();
+        var tokens =
+            await _refreshTokenStore.GetUnrevokedByUserIdIncludingDeletedAsync(
+                userId);
 
         foreach (var token in tokens)
         {
             token.RevokedAtUtc = _clock.UtcNow;
         }
 
-        await _dbContext.SaveChangesAsync();
+        await _refreshTokenStore.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Result.Success();
     }
     public async Task<Result> RestoreUserAsync(Guid userId)
     {
-        var user = await _userManager.Users
-            .IgnoreQueryFilters()
-            .FirstOrDefaultAsync(user => user.Id == userId);
+        var user = await _userQuery.FindIncludingDeletedAsync(userId);
 
         if (user is null)
         {
@@ -300,21 +309,7 @@ public sealed class UserManagementService
     }
     public async Task<IReadOnlyList<UserResponse>> GetUsersAsync()
     {
-        var users = await _userManager.Users
-            .AsNoTracking()
-            .Where(user => !user.IsDeleted)
-            .OrderBy(user => user.DisplayName)
-            .Select(user => new UserResponse(
-                user.Id,
-                user.UserName!,
-                user.DisplayName,
-                user.Email!,
-                user.BranchId,
-                user.IsActive,
-                user.CreatedAtUtc))
-            .ToListAsync();
-
-        return users;
+        return await _userQuery.GetAllActiveAsync();
     }
     public async Task<Result> AssignRoleAsync(Guid userId, string roleName)
     {
