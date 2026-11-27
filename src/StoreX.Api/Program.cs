@@ -9,6 +9,7 @@ using Scalar.AspNetCore;
 using StoreX.Api.Infrastructure;
 using StoreX.Api.Infrastructure.Exceptions;
 using StoreX.Api.Infrastructure.Persistence;
+using StoreX.Api.Infrastructure.Persistence.Identity;
 using StoreX.Api.Infrastructure.Persistence.Auditing;
 using StoreX.Api.Infrastructure.Seeding;
 using StoreX.Api.Modules.Identity.Application;
@@ -69,7 +70,7 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
-builder.Services.AddScoped<IUserLookup, UserLookup>();
+builder.Services.AddScoped<IUserLookup, EfUserLookup>();
 builder.Services.AddScoped<AuthenticationService>();
 builder.Services.AddScoped<UserManagementService>();
 

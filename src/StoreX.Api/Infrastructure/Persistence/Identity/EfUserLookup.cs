@@ -1,15 +1,14 @@
-
 using Microsoft.EntityFrameworkCore;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Modules.Identity.Contracts;
 
-namespace StoreX.Api.Modules.Identity.Application;
+namespace StoreX.Api.Infrastructure.Persistence.Identity;
 
-public sealed class UserLookup : IUserLookup
+public sealed class EfUserLookup : IUserLookup
 {
     private readonly StoreXDbContext _dbContext;
 
-    public UserLookup(StoreXDbContext dbContext)
+    public EfUserLookup(StoreXDbContext dbContext)
     {
         _dbContext = dbContext;
     }
