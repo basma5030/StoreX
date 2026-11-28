@@ -155,6 +155,27 @@ public sealed class UserManagementService
                 new Error("Identity.UserNotFound", "User was not found."));
         }
 
+        if (user.IsActive)
+        {
+            var roles = await _userManager.GetRolesAsync(user);
+
+            if (roles.Contains(IdentityRoles.Admin))
+            {
+                var admins = await _userManager.GetUsersInRoleAsync(
+                    IdentityRoles.Admin);
+
+                var activeAdminsCount = admins.Count(admin => admin.IsActive);
+
+                if (activeAdminsCount <= 1)
+                {
+                    return Result.Failure(
+                        new Error(
+                            "Identity.CannotDeactivateLastAdmin",
+                            "Cannot deactivate the last active administrator."));
+                }
+            }
+        }
+
         await using var transaction = await _identityTransaction.BeginAsync();
 
         user.IsActive = false;
