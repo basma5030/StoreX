@@ -115,6 +115,32 @@ public class AuthenticationServiceTests
             _branchLookup.Object);
     }
 
+    [Fact]
+    public async Task LoginAsync_WhenSystemAdminHasInactiveAssignedBranch_ShouldSucceed()
+    {
+        var branchId = Guid.NewGuid();
+        var user = CreateUser();
+        user.BranchId = branchId;
+
+        _userManager
+            .Setup(x => x.FindByNameAsync("alice"))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.CheckPasswordAsync(user, "correct-password"))
+            .ReturnsAsync(true);
+
+        var result = await _service.LoginAsync(
+            new LoginRequest("alice", "correct-password"));
+
+        Assert.True(result.IsSuccess);
+        _branchLookup.Verify(
+            x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()),
+            Times.Never);
+        _refreshTokenStore.Verify(
+            x => x.Add(It.IsAny<RefreshToken>()),
+            Times.Once);
+    }
+
     private static ApplicationUser CreateUser(
         bool isActive = true,
         bool isDeleted = false)
@@ -702,6 +728,10 @@ public class AuthenticationServiceTests
 
     [Fact]
     public async Task LoginAsync_WhenAssignedBranchIsInactive_ShouldFail()
+        _userManager
+            .Setup(x => x.GetRolesAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync(new List<string> { "BranchManager" });
+
     {
         var branchId = Guid.NewGuid();
         var user = CreateUser();
@@ -730,6 +760,10 @@ public class AuthenticationServiceTests
 
     [Fact]
     public async Task RefreshAsync_WhenAssignedBranchIsInactive_ShouldRevokeTokenAndFail()
+        _userManager
+            .Setup(x => x.GetRolesAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync(new List<string> { "BranchManager" });
+
     {
         const string rawToken = "branch-inactive-refresh-token";
         var branchId = Guid.NewGuid();
