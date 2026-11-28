@@ -1,14 +1,15 @@
+using StoreX.Api.Shared;
+
 namespace StoreX.Api.Modules.Identity.Application;
 
 public static class IdentityAuthorization
 {
     public const string AdminOnly = "AdminOnly";
 
-    public const string PermissionPrefix = "Permission:";
+    public const string PermissionPrefix = PermissionPolicy.Prefix;
 
     public static string HasPermission(string permissionCode)
     {
-        return $"{PermissionPrefix}{permissionCode}";
+        return PermissionPolicy.HasPermission(permissionCode);
     }
 }
-
