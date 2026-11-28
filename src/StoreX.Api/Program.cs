@@ -134,7 +134,21 @@ builder.Services
                     .ToArray();
 
                 if (!currentRoles.SequenceEqual(tokenRoles, StringComparer.Ordinal))
+                {
                     context.Fail("The access token role assignments are stale.");
+                    return;
+                }
+
+                var roleManager = services.GetRequiredService<RoleManager<ApplicationRole>>();
+                foreach (var roleName in currentRoles)
+                {
+                    var role = await roleManager.FindByNameAsync(roleName);
+                    if (role is null || !role.IsActive)
+                    {
+                        context.Fail("The access token contains an inactive role.");
+                        return;
+                    }
+                }
             }
         };
     });

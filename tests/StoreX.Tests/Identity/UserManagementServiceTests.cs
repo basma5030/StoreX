@@ -340,6 +340,41 @@ public class UserManagementServiceTests
     }
 
     [Fact]
+    public async Task AssignRoleAsync_WhenAssigningAdminToUserWithInactiveBranch_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "admin-inactive-branch",
+            BranchId = branchId
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _roleManager
+            .Setup(x => x.FindByNameAsync(IdentityRoles.Admin))
+            .ReturnsAsync(new ApplicationRole(IdentityRoles.Admin)
+            {
+                IsActive = true
+            });
+        _branchLookup
+            .Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BranchLookupResponse(
+                branchId, "BR-INACTIVE", "Inactive Branch", false));
+
+        var result = await _service.AssignRoleAsync(userId, IdentityRoles.Admin);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchInactive", result.Error.Code);
+        _userManager.Verify(
+            x => x.AddToRoleAsync(user, IdentityRoles.Admin),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task AssignRoleAsync_WhenAssigningAdminToBranchlessUser_ShouldSucceed()
     {
         var userId = Guid.NewGuid();

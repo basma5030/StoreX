@@ -81,6 +81,31 @@ public sealed class IdentityEndpointAuthorizationTests
     }
 
     [Fact]
+    public async Task AccessToken_WhenAssignedRoleBecomesInactive_ShouldBeRejected()
+    {
+        using var factory = new StoreXApiFactory();
+        var authenticated = await StoreXTestClient
+            .CreateAuthenticatedClientWithTokensAsync(factory);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var roleManager = scope.ServiceProvider
+                .GetRequiredService<Microsoft.AspNetCore.Identity.RoleManager<
+                    StoreX.Api.Modules.Identity.Domain.ApplicationRole>>();
+            var adminRole = await roleManager.FindByNameAsync(
+                StoreX.Api.Modules.Identity.Domain.IdentityRoles.Admin);
+            Assert.NotNull(adminRole);
+
+            adminRole.IsActive = false;
+            Assert.True((await roleManager.UpdateAsync(adminRole)).Succeeded);
+        }
+
+        var response = await authenticated.Client.GetAsync("/api/identity/users");
+
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public void LoginRefreshAndRevokeEndpoints_ShouldAllowAnonymous()
     {
         using var factory = new StoreXApiFactory();

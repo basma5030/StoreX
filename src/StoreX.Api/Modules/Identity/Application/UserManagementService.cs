@@ -388,16 +388,18 @@ public sealed class UserManagementService
                 new Error("Identity.RoleInactive", "Cannot assign an inactive role."));
         }
 
-        if (roleName != IdentityRoles.Admin)
+        if (user.BranchId is null)
         {
-            if (user.BranchId is null)
+            if (roleName != IdentityRoles.Admin)
             {
                 return Result.Failure(
                     new Error(
                         "Identity.BranchRequired",
                         "A branch is required before assigning a non-administrator role."));
             }
-
+        }
+        else
+        {
             var branchError = await ValidateBranchAsync(user.BranchId);
             if (branchError is not null)
                 return Result.Failure(branchError);

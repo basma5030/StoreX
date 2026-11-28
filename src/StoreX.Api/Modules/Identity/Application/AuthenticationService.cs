@@ -16,6 +16,7 @@ namespace StoreX.Api.Modules.Identity.Application;
 public sealed class AuthenticationService
 {
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly RoleManager<ApplicationRole> _roleManager;
     private readonly IClock _clock;
     private readonly IConfiguration _configuration;
     private readonly IRefreshTokenStore _refreshTokenStore;
@@ -24,6 +25,7 @@ public sealed class AuthenticationService
 
     public AuthenticationService(
         UserManager<ApplicationUser> userManager,
+        RoleManager<ApplicationRole> roleManager,
         IClock clock,
         IConfiguration configuration,
         IRefreshTokenStore refreshTokenStore,
@@ -31,6 +33,7 @@ public sealed class AuthenticationService
         IBranchLookup branchLookup)
     {
         _userManager = userManager;
+        _roleManager = roleManager;
         _clock = clock;
         _configuration = configuration;
         _refreshTokenStore = refreshTokenStore;
@@ -70,6 +73,13 @@ public sealed class AuthenticationService
 
         if (roles.Count == 0)
             return false;
+
+        foreach (var roleName in roles)
+        {
+            var role = await _roleManager.FindByNameAsync(roleName);
+            if (role is null || !role.IsActive)
+                return false;
+        }
 
         var requiresBranch = roles.Any(role => role != IdentityRoles.Admin);
 

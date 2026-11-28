@@ -19,6 +19,7 @@ namespace StoreX.Tests.Identity;
 public class AuthenticationServiceTests
 {
     private readonly Mock<UserManager<ApplicationUser>> _userManager;
+    private readonly Mock<RoleManager<ApplicationRole>> _roleManager;
     private readonly Mock<IRefreshTokenStore> _refreshTokenStore;
     private readonly Mock<IIdentityTransaction> _identityTransaction;
     private readonly Mock<IIdentityTransactionScope> _transactionScope;
@@ -43,6 +44,20 @@ public class AuthenticationServiceTests
             new IdentityErrorDescriber(),
             Mock.Of<IServiceProvider>(),
             NullLogger<UserManager<ApplicationUser>>.Instance);
+
+        var roleStore = new Mock<IRoleStore<ApplicationRole>>();
+        _roleManager = new Mock<RoleManager<ApplicationRole>>(
+            roleStore.Object,
+            Array.Empty<IRoleValidator<ApplicationRole>>(),
+            new UpperInvariantLookupNormalizer(),
+            new IdentityErrorDescriber(),
+            NullLogger<RoleManager<ApplicationRole>>.Instance);
+        _roleManager
+            .Setup(x => x.FindByNameAsync(It.IsAny<string>()))
+            .ReturnsAsync((string roleName) => new ApplicationRole(roleName)
+            {
+                IsActive = true
+            });
 
         _refreshTokenStore = new Mock<IRefreshTokenStore>();
         _refreshTokenStore
@@ -85,6 +100,7 @@ public class AuthenticationServiceTests
 
         _service = new AuthenticationService(
             _userManager.Object,
+            _roleManager.Object,
             _clock.Object,
             configuration,
             _refreshTokenStore.Object,
@@ -166,6 +182,37 @@ public class AuthenticationServiceTests
         _refreshTokenStore.Verify(
             x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task LoginAsync_WhenUserHasInactiveRole_ShouldFail()
+    {
+        var user = CreateUser();
+
+        _userManager
+            .Setup(x => x.FindByNameAsync("alice"))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.CheckPasswordAsync(user, "correct-password"))
+            .ReturnsAsync(true);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Admin });
+        _roleManager
+            .Setup(x => x.FindByNameAsync(IdentityRoles.Admin))
+            .ReturnsAsync(new ApplicationRole(IdentityRoles.Admin)
+            {
+                IsActive = false
+            });
+
+        var result = await _service.LoginAsync(
+            new LoginRequest("alice", "correct-password"));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Auth.InvalidCredentials", result.Error.Code);
+        _refreshTokenStore.Verify(
+            x => x.Add(It.IsAny<RefreshToken>()),
+            Times.Never);
     }
 
     [Fact]
