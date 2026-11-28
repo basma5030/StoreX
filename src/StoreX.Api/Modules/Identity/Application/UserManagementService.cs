@@ -42,6 +42,10 @@ public sealed class UserManagementService
     public async Task<Result<UserResponse>> CreateUserAsync(
     CreateUserRequest request)
     {
+        var scopeError = await ValidateRequestedBranchAsync(request.BranchId);
+        if (scopeError is not null)
+            return Result<UserResponse>.Failure(scopeError);
+
         var branchError = await ValidateBranchAsync(request.BranchId);
         if (branchError is not null)
             return Result<UserResponse>.Failure(branchError);
@@ -91,6 +95,10 @@ public sealed class UserManagementService
                 new Error("Identity.UserNotFound", "User was not found."));
         }
 
+        var accessError = await ValidateTargetUserAccessAsync(user);
+        if (accessError is not null)
+            return Result<UserResponse>.Failure(accessError);
+
         return Result<UserResponse>.Success(
             new UserResponse(
                 user.Id,
@@ -112,6 +120,14 @@ public sealed class UserManagementService
             return Result<UserResponse>.Failure(
                 new Error("Identity.UserNotFound", "User was not found."));
         }
+
+        var accessError = await ValidateTargetUserAccessAsync(user);
+        if (accessError is not null)
+            return Result<UserResponse>.Failure(accessError);
+
+        var branchScopeError = await ValidateRequestedBranchAsync(request.BranchId);
+        if (branchScopeError is not null)
+            return Result<UserResponse>.Failure(branchScopeError);
 
         var branchError = await ValidateBranchAssignmentAsync(
             user,
@@ -168,6 +184,10 @@ public sealed class UserManagementService
             return Result.Failure(
                 new Error("Identity.UserNotFound", "User was not found."));
         }
+
+        var accessError = await ValidateTargetUserAccessAsync(user);
+        if (accessError is not null)
+            return Result.Failure(accessError);
 
         await using var transaction = await _identityTransaction.BeginAsync(
             System.Data.IsolationLevel.Serializable);
@@ -228,6 +248,10 @@ public sealed class UserManagementService
                 new Error("Identity.UserNotFound", "User was not found."));
         }
 
+        var accessError = await ValidateTargetUserAccessAsync(user);
+        if (accessError is not null)
+            return Result.Failure(accessError);
+
         var branchError = await ValidateBranchAssignmentAsync(user, user.BranchId);
         if (branchError is not null)
             return Result.Failure(branchError);
@@ -267,6 +291,10 @@ public sealed class UserManagementService
             return Result.Failure(
                 new Error("Identity.UserNotFound", "User was not found."));
         }
+
+        var accessError = await ValidateTargetUserAccessAsync(user);
+        if (accessError is not null)
+            return Result.Failure(accessError);
 
         await using var transaction = await _identityTransaction.BeginAsync(
             System.Data.IsolationLevel.Serializable);
@@ -332,6 +360,10 @@ public sealed class UserManagementService
                 new Error("Identity.UserNotFound", "User was not found."));
         }
 
+        var accessError = await ValidateTargetUserAccessAsync(user);
+        if (accessError is not null)
+            return Result.Failure(accessError);
+
         if (!user.IsDeleted)
         {
             return Result.Failure(
@@ -366,7 +398,8 @@ public sealed class UserManagementService
     }
     public async Task<IReadOnlyList<UserResponse>> GetUsersAsync()
     {
-        return await _userQuery.GetAllActiveAsync();
+        var isAdmin = await IsCurrentUserAdminAsync();
+        return await _userQuery.GetAllActiveAsync(_currentUser.BranchId, isAdmin);
     }
     public async Task<Result> AssignRoleAsync(Guid userId, string roleName)
     {
@@ -377,6 +410,10 @@ public sealed class UserManagementService
             return Result.Failure(
                 new Error("Identity.UserNotFound", "User was not found."));
         }
+
+        var accessError = await ValidateTargetUserAccessAsync(user);
+        if (accessError is not null)
+            return Result.Failure(accessError);
 
         if (roleName != IdentityRoles.Admin &&
             roleName != IdentityRoles.Employee)
@@ -457,6 +494,10 @@ public sealed class UserManagementService
             return Result.Failure(
                 new Error("Identity.UserNotFound", "User was not found."));
         }
+
+        var accessError = await ValidateTargetUserAccessAsync(user);
+        if (accessError is not null)
+            return Result.Failure(accessError);
 
         if (roleName != IdentityRoles.Admin &&
             roleName != IdentityRoles.Employee)
@@ -555,6 +596,9 @@ public sealed class UserManagementService
         var user = await _userManager.FindByIdAsync(userId.ToString());
 
         if (user is null)
+            return new List<string>();
+
+        if (await ValidateTargetUserAccessAsync(user) is not null)
             return new List<string>();
 
         return await _userManager.GetRolesAsync(user);
@@ -658,6 +702,43 @@ public sealed class UserManagementService
         Guid roleId)
     {
         return await _permissionStore.GetByRoleIdAsync(roleId);
+    }
+
+    private async Task<bool> IsCurrentUserAdminAsync()
+    {
+        if (_currentUser.UserId is not Guid currentUserId)
+            return false;
+
+        var currentUser = await _userManager.FindByIdAsync(currentUserId.ToString());
+        if (currentUser is null || !currentUser.IsActive || currentUser.IsDeleted)
+            return false;
+
+        var roles = await _userManager.GetRolesAsync(currentUser);
+        return roles.Contains(IdentityRoles.Admin, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private async Task<Error?> ValidateRequestedBranchAsync(Guid? branchId)
+    {
+        if (await IsCurrentUserAdminAsync())
+            return null;
+
+        if (_currentUser.BranchId is not Guid currentBranchId || branchId != currentBranchId)
+            return new Error("Identity.BranchAccessDenied",
+                "You can only manage users within your assigned branch.");
+
+        return null;
+    }
+
+    private async Task<Error?> ValidateTargetUserAccessAsync(ApplicationUser targetUser)
+    {
+        if (await IsCurrentUserAdminAsync())
+            return null;
+
+        if (_currentUser.BranchId is not Guid currentBranchId || targetUser.BranchId != currentBranchId)
+            return new Error("Identity.BranchAccessDenied",
+                "You can only manage users within your assigned branch.");
+
+        return null;
     }
 
     private async Task RevokeActiveRefreshTokensAsync(Guid userId)
