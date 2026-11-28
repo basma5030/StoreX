@@ -24,6 +24,7 @@ using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Modules.Organization.Endpoints;
 using StoreX.Api.Modules.Organization.Seeding;
 using StoreX.Api.Shared;
+using StoreX.Api.Shared.Authorization;
 
 
 var builder = WebApplication.CreateBuilder(args);
