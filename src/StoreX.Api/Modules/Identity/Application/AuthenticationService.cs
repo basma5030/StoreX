@@ -58,7 +58,7 @@ public sealed class AuthenticationService
         return Result<ApplicationUser>.Success(user);
     }
 
-    private (string Token, DateTime ExpiresAtUtc) GenerateAccessToken(
+    private async Task<(string Token, DateTime ExpiresAtUtc)> GenerateAccessTokenAsync(
         ApplicationUser user)
     {
         var jwtSettings = _configuration.GetSection("Jwt");
@@ -78,6 +78,9 @@ public sealed class AuthenticationService
             new(ClaimTypes.Name, user.DisplayName),
             new(ClaimTypes.Email, user.Email ?? string.Empty)
         };
+
+        var roles = await _userManager.GetRolesAsync(user);
+        claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
 
         if (user.BranchId.HasValue)
         {
@@ -194,7 +197,7 @@ public sealed class AuthenticationService
                 new Error("Auth.InvalidRefreshToken", "Invalid or expired refresh token."));
         }
 
-        var (accessToken, expiresAt) = GenerateAccessToken(user);
+        var (accessToken, expiresAt) = await GenerateAccessTokenAsync(user);
 
         var (newRefreshToken, replacementToken) =
             await CreateRefreshTokenAsync(user);
@@ -224,7 +227,7 @@ public sealed class AuthenticationService
 
         var user = validationResult.Value!;
 
-        var (accessToken, expiresAt) = GenerateAccessToken(user);
+        var (accessToken, expiresAt) = await GenerateAccessTokenAsync(user);
         var (refreshToken, _) = await CreateRefreshTokenAsync(user);
 
         await _refreshTokenStore.SaveChangesAsync();
