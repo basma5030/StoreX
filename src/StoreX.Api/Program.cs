@@ -40,6 +40,9 @@ builder.Services.AddScoped<ICategoryService>(
 builder.Services.AddScoped<UnitService>();
 builder.Services.AddScoped<IUnitService>(
     serviceProvider => serviceProvider.GetRequiredService<UnitService>());
+builder.Services.AddScoped<ItemService>();
+builder.Services.AddScoped<IItemService>(
+    serviceProvider => serviceProvider.GetRequiredService<ItemService>());
 
 // Register application services
 builder.Services.AddOpenApi();
@@ -107,6 +110,7 @@ app.MapHealthChecks("/health");
 app.MapBranchEndpoints();
 app.MapCategoryEndpoints();
 app.MapUnitEndpoints();
+app.MapItemEndpoints();
 app.Run();
 
 public partial class Program { }
