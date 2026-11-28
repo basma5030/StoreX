@@ -16,20 +16,33 @@ public sealed class StoreXApiFactory : WebApplicationFactory<Program>
     private readonly string _databaseName =
         $"StoreX.Tests.{Guid.NewGuid():N}";
 
+    private readonly IReadOnlyDictionary<string, string?> _additionalConfiguration;
+
+    public StoreXApiFactory(
+        IReadOnlyDictionary<string, string?>? additionalConfiguration = null)
+    {
+        _additionalConfiguration = additionalConfiguration
+            ?? new Dictionary<string, string?>();
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
 
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
-            configuration.AddInMemoryCollection(
-                new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:StoreX"] = "Testing",
-                    ["Jwt:SecretKey"] = "StoreX-Integration-Tests-Only-Secret-Key-2026!",
-                    ["Jwt:Issuer"] = "StoreX.Tests",
-                    ["Jwt:Audience"] = "StoreX.Tests"
-                });
+            var testConfiguration = new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:StoreX"] = "Testing",
+                ["Jwt:SecretKey"] = "StoreX-Integration-Tests-Only-Secret-Key-2026!",
+                ["Jwt:Issuer"] = "StoreX.Tests",
+                ["Jwt:Audience"] = "StoreX.Tests"
+            };
+
+            foreach (var (key, value) in _additionalConfiguration)
+                testConfiguration[key] = value;
+
+            configuration.AddInMemoryCollection(testConfiguration);
         });
 
         builder.ConfigureTestServices(services =>
