@@ -464,6 +464,22 @@ public class AuthenticationServiceTests
         _refreshTokenStore.Verify(
             x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
             Times.Once);
+
+        _refreshTokenStore.Verify(
+            x => x.FindByHashForUpdateAsync(
+                HashToken(rawToken),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _identityTransaction.Verify(
+            x => x.BeginAsync(
+                IsolationLevel.Serializable,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _transactionScope.Verify(
+            x => x.CommitAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
