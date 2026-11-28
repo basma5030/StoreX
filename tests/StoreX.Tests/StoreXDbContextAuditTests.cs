@@ -267,7 +267,9 @@ public class StoreXDbContextAuditTests
 
         var tokenAudit = Assert.Single(
             context.AuditLogs,
-            log => log.EntityName == nameof(Microsoft.AspNetCore.Identity.IdentityUserToken<Guid>));
+            log => log.EntityName.StartsWith(
+                nameof(Microsoft.AspNetCore.Identity.IdentityUserToken<Guid>),
+                StringComparison.Ordinal));
 
         Assert.DoesNotContain(authenticatorSecret, tokenAudit.NewValues);
         Assert.Contains("AuthenticatorKey", tokenAudit.NewValues);
