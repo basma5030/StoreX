@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Infrastructure.Persistence;
+using StoreX.Api.Modules.Identity.Domain;
 
 namespace StoreX.Api.Infrastructure.Persistence.Identity;
 
@@ -34,6 +35,29 @@ public sealed class EfIdentityTransaction : IIdentityTransaction
 
         if (!_dbContext.Database.IsSqlServer())
             return;
+
+        if (string.Equals(
+                resource,
+                "StoreX:LastActiveAdmin",
+                StringComparison.Ordinal))
+        {
+            // Serialize every last-Admin-sensitive operation on the single
+            // seeded Admin role row. UPDLOCK + HOLDLOCK retains the lock until
+            // the surrounding transaction commits or rolls back.
+            var adminRole = await _dbContext.Roles
+                .FromSqlInterpolated(
+                    $"SELECT * FROM [identity].[Roles] WITH (UPDLOCK, HOLDLOCK) WHERE [NormalizedName] = {IdentityRoles.Admin.ToUpperInvariant()}")
+                .AsNoTracking()
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (adminRole is null)
+            {
+                throw new InvalidOperationException(
+                    "The Admin role must exist before last-administrator operations can run.");
+            }
+
+            return;
+        }
 
         await _dbContext.Database.ExecuteSqlInterpolatedAsync(
             $@"DECLARE @lockResult int;
