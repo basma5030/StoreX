@@ -304,6 +304,114 @@ public class UserManagementServiceTests
     }
 
     [Fact]
+    public async Task AssignRoleAsync_WhenAssigningEmployeeToBranchlessUser_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "branchless-user",
+            BranchId = null
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _roleManager
+            .Setup(x => x.FindByNameAsync(IdentityRoles.Employee))
+            .ReturnsAsync(new ApplicationRole(IdentityRoles.Employee)
+            {
+                IsActive = true
+            });
+
+        var result = await _service.AssignRoleAsync(
+            userId,
+            IdentityRoles.Employee);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchRequired", result.Error.Code);
+        _userManager.Verify(
+            x => x.AddToRoleAsync(user, IdentityRoles.Employee),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task AssignRoleAsync_WhenAssigningAdminToBranchlessUser_ShouldSucceed()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "central-admin",
+            BranchId = null
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _roleManager
+            .Setup(x => x.FindByNameAsync(IdentityRoles.Admin))
+            .ReturnsAsync(new ApplicationRole(IdentityRoles.Admin)
+            {
+                IsActive = true
+            });
+        _userManager
+            .Setup(x => x.IsInRoleAsync(user, IdentityRoles.Admin))
+            .ReturnsAsync(false);
+        _userManager
+            .Setup(x => x.AddToRoleAsync(user, IdentityRoles.Admin))
+            .ReturnsAsync(IdentityResult.Success);
+
+        var result = await _service.AssignRoleAsync(
+            userId,
+            IdentityRoles.Admin);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(user.BranchId);
+        _branchLookup.Verify(
+            x => x.FindByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _userManager.Verify(
+            x => x.AddToRoleAsync(user, IdentityRoles.Admin),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateUserAsync_WhenEmployeeWouldLoseRequiredBranch_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "employee",
+            DisplayName = "Employee",
+            Email = "employee@storex.test",
+            BranchId = Guid.NewGuid()
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+
+        var result = await _service.UpdateUserAsync(
+            userId,
+            new UpdateUserRequest(
+                "Employee",
+                "employee@storex.test",
+                null));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchRequired", result.Error.Code);
+        Assert.NotNull(user.BranchId);
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task AssignPermissionToRoleAsync_WhenAlreadyAssigned_ShouldSucceedWithoutDuplicate()
     {
         var roleId = Guid.NewGuid();
