@@ -122,6 +122,7 @@ public sealed class UserManagementService
         user.DisplayName = request.DisplayName;
         user.Email = request.Email;
         user.BranchId = request.BranchId;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
         user.UpdatedAtUtc = _clock.UtcNow;
         user.UpdatedBy = _currentUser.UserId?.ToString();
 
@@ -178,6 +179,7 @@ public sealed class UserManagementService
         }
 
         user.IsActive = false;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
         user.UpdatedAtUtc = _clock.UtcNow;
         user.UpdatedBy = _currentUser.UserId?.ToString();
 
@@ -220,6 +222,7 @@ public sealed class UserManagementService
             return Result.Failure(branchError);
 
         user.IsActive = true;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
         user.UpdatedAtUtc = _clock.UtcNow;
         user.UpdatedBy = _currentUser.UserId?.ToString();
 
@@ -276,6 +279,7 @@ public sealed class UserManagementService
 
         user.IsActive = false;
         user.IsDeleted = true;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
         user.DeletedAtUtc = _clock.UtcNow;
         user.DeletedBy = _currentUser.UserId?.ToString();
         user.UpdatedAtUtc = _clock.UtcNow;
@@ -328,6 +332,7 @@ public sealed class UserManagementService
             return Result.Failure(branchError);
 
         user.IsDeleted = false;
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
         user.DeletedAtUtc = null;
         user.DeletedBy = null;
         user.IsActive = true;
@@ -413,6 +418,16 @@ public sealed class UserManagementService
                     string.Join(", ", result.Errors.Select(error => error.Description))));
         }
 
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        var stampUpdate = await _userManager.UpdateAsync(user);
+        if (!stampUpdate.Succeeded)
+        {
+            return Result.Failure(
+                new Error(
+                    "Identity.RoleAssignmentFailed",
+                    string.Join(", ", stampUpdate.Errors.Select(error => error.Description))));
+        }
+
         return Result.Success();
     }
     public async Task<Result> RemoveRoleAsync(Guid userId, string roleName)
@@ -474,6 +489,16 @@ public sealed class UserManagementService
                         string.Join(", ", adminRemoval.Errors.Select(error => error.Description))));
             }
 
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            var stampUpdate = await _userManager.UpdateAsync(user);
+            if (!stampUpdate.Succeeded)
+            {
+                return Result.Failure(
+                    new Error(
+                        "Identity.RoleRemovalFailed",
+                        string.Join(", ", stampUpdate.Errors.Select(error => error.Description))));
+            }
+
             await transaction.CommitAsync();
             return Result.Success();
         }
@@ -486,6 +511,16 @@ public sealed class UserManagementService
                 new Error(
                     "Identity.RoleRemovalFailed",
                     string.Join(", ", result.Errors.Select(error => error.Description))));
+        }
+
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        var stampUpdate = await _userManager.UpdateAsync(user);
+        if (!stampUpdate.Succeeded)
+        {
+            return Result.Failure(
+                new Error(
+                    "Identity.RoleRemovalFailed",
+                    string.Join(", ", stampUpdate.Errors.Select(error => error.Description))));
         }
 
         return Result.Success();

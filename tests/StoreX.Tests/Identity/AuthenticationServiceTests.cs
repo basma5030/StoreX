@@ -103,7 +103,8 @@ public class AuthenticationServiceTests
             Email = "alice@example.com",
             DisplayName = "Alice",
             IsActive = isActive,
-            IsDeleted = isDeleted
+            IsDeleted = isDeleted,
+            SecurityStamp = Guid.NewGuid().ToString("N")
         };
     }
 
@@ -151,6 +152,10 @@ public class AuthenticationServiceTests
             jwt.Claims,
             claim => claim.Type == ClaimTypes.Role &&
                      claim.Value == IdentityRoles.Admin);
+        Assert.Contains(
+            jwt.Claims,
+            claim => claim.Type == IdentityAuthorization.SecurityStampClaim &&
+                     claim.Value == user.SecurityStamp);
         Assert.Equal(_now.AddMinutes(60), result.Value.AccessTokenExpiresAtUtc);
 
         Assert.NotNull(addedToken);

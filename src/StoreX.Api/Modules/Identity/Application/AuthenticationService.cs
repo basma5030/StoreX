@@ -102,7 +102,8 @@ public sealed class AuthenticationService
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.DisplayName),
-            new(ClaimTypes.Email, user.Email ?? string.Empty)
+            new(ClaimTypes.Email, user.Email ?? string.Empty),
+            new(IdentityAuthorization.SecurityStampClaim, user.SecurityStamp ?? string.Empty)
         };
 
         var roles = await _userManager.GetRolesAsync(user);

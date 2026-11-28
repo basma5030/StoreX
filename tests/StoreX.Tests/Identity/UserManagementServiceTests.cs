@@ -43,6 +43,10 @@ public class UserManagementServiceTests
             .Setup(x => x.GetRolesAsync(It.IsAny<ApplicationUser>()))
             .ReturnsAsync(new List<string>());
 
+        _userManager
+            .Setup(x => x.UpdateAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync(IdentityResult.Success);
+
         var roleStore = new Mock<IRoleStore<ApplicationRole>>();
 
         _roleManager = new Mock<RoleManager<ApplicationRole>>(

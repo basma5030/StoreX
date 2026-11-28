@@ -1,4 +1,5 @@
 using System.Text;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -63,6 +64,78 @@ builder.Services
             ValidAudience = jwtSettings["Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(secretKey))
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                var userIdValue = principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                var tokenSecurityStamp = principal?
+                    .FindFirst(IdentityAuthorization.SecurityStampClaim)?.Value;
+
+                if (!Guid.TryParse(userIdValue, out var userId) ||
+                    string.IsNullOrWhiteSpace(tokenSecurityStamp))
+                {
+                    context.Fail("The access token is missing required identity claims.");
+                    return;
+                }
+
+                var services = context.HttpContext.RequestServices;
+                var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
+                var user = await userManager.FindByIdAsync(userId.ToString());
+
+                if (user is null ||
+                    !user.IsActive ||
+                    user.IsDeleted ||
+                    !string.Equals(
+                        user.SecurityStamp,
+                        tokenSecurityStamp,
+                        StringComparison.Ordinal))
+                {
+                    context.Fail("The access token has been invalidated.");
+                    return;
+                }
+
+                var tokenBranchValue = principal!.FindFirst("BranchId")?.Value;
+                if (user.BranchId is null)
+                {
+                    if (tokenBranchValue is not null)
+                    {
+                        context.Fail("The access token branch assignment is stale.");
+                        return;
+                    }
+                }
+                else
+                {
+                    if (!Guid.TryParse(tokenBranchValue, out var tokenBranchId) ||
+                        tokenBranchId != user.BranchId.Value)
+                    {
+                        context.Fail("The access token branch assignment is stale.");
+                        return;
+                    }
+
+                    var branchLookup = services.GetRequiredService<IBranchLookup>();
+                    var branch = await branchLookup.FindByIdAsync(user.BranchId.Value);
+                    if (branch is not { IsActive: true })
+                    {
+                        context.Fail("The user's assigned branch is inactive or archived.");
+                        return;
+                    }
+                }
+
+                var currentRoles = (await userManager.GetRolesAsync(user))
+                    .OrderBy(role => role, StringComparer.Ordinal)
+                    .ToArray();
+                var tokenRoles = principal.FindAll(ClaimTypes.Role)
+                    .Select(claim => claim.Value)
+                    .OrderBy(role => role, StringComparer.Ordinal)
+                    .ToArray();
+
+                if (!currentRoles.SequenceEqual(tokenRoles, StringComparer.Ordinal))
+                    context.Fail("The access token role assignments are stale.");
+            }
         };
     });
 builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();

@@ -53,6 +53,34 @@ public sealed class IdentityEndpointAuthorizationTests
     }
 
     [Fact]
+    public async Task AccessTokenIssuedBeforeDeactivateAndReactivate_ShouldRemainInvalid()
+    {
+        using var factory = new StoreXApiFactory();
+        var authenticated = await StoreXTestClient
+            .CreateAuthenticatedClientWithTokensAsync(factory);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var userManager = scope.ServiceProvider
+                .GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<
+                    StoreX.Api.Modules.Identity.Domain.ApplicationUser>>();
+            var user = await userManager.FindByIdAsync(authenticated.UserId.ToString());
+            Assert.NotNull(user);
+
+            user.IsActive = false;
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            Assert.True((await userManager.UpdateAsync(user)).Succeeded);
+
+            user.IsActive = true;
+            Assert.True((await userManager.UpdateAsync(user)).Succeeded);
+        }
+
+        var response = await authenticated.Client.GetAsync("/api/identity/users");
+
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public void LoginRefreshAndRevokeEndpoints_ShouldAllowAnonymous()
     {
         using var factory = new StoreXApiFactory();
