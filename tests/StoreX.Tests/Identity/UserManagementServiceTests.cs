@@ -154,7 +154,7 @@ public class UserManagementServiceTests
         var result = await _service.GetUserByIdAsync(targetId);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(targetId, result.Value.Id);
+        Assert.Equal(targetId, result.Value!.Id);
     }
 
     [Fact]
