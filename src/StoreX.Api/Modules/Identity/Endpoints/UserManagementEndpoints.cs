@@ -41,7 +41,8 @@ public static class UserManagementEndpoints
 
             return Results.Ok(result.Value);
         })
-        .RequireAuthorization(IdentityAuthorization.AdminOnly);
+.RequireAuthorization(
+            IdentityAuthorization.HasPermission(IdentityPermissions.UsersRead));
         group.MapPut("/{userId:guid}", async (
     Guid userId,
     [FromBody] UpdateUserRequest request,
