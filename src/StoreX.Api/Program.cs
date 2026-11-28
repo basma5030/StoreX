@@ -31,6 +31,40 @@ using StoreX.Api.Shared.Authorization;
 
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Fail fast when JWT settings are missing or unsafe for HMAC-SHA256.
+var jwtConfiguration = builder.Configuration.GetSection("Jwt");
+var jwtSecretKey = jwtConfiguration["SecretKey"];
+var jwtIssuer = jwtConfiguration["Issuer"];
+var jwtAudience = jwtConfiguration["Audience"];
+if (string.IsNullOrWhiteSpace(jwtSecretKey) ||
+    Encoding.UTF8.GetByteCount(jwtSecretKey) < 32)
+{
+    throw new InvalidOperationException(
+        "JWT SecretKey must contain at least 32 UTF-8 bytes.");
+}
+
+if (string.IsNullOrWhiteSpace(jwtIssuer) ||
+    string.IsNullOrWhiteSpace(jwtAudience))
+{
+    throw new InvalidOperationException(
+        "JWT Issuer and Audience must both be configured.");
+}
+
+if (!int.TryParse(jwtConfiguration["ExpirationInMinutes"], out var jwtExpirationMinutes) ||
+    jwtExpirationMinutes <= 0)
+{
+    throw new InvalidOperationException(
+        "JWT ExpirationInMinutes must be a positive integer.");
+}
+
+if (!int.TryParse(jwtConfiguration["RefreshTokenExpirationInDays"], out var refreshTokenExpirationDays) ||
+    refreshTokenExpirationDays <= 0)
+{
+    throw new InvalidOperationException(
+        "JWT RefreshTokenExpirationInDays must be a positive integer.");
+}
+
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
