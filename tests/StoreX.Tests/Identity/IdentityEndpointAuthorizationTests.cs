@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
+using System.Net;
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -137,6 +139,71 @@ public sealed class IdentityEndpointAuthorizationTests
 
             Assert.NotNull(endpoint.Metadata.GetMetadata<IAllowAnonymous>());
         }
+    }
+
+    [Fact]
+    public async Task SystemAdmin_WithInactiveOrMissingAssignedBranch_ShouldKeepAccess()
+    {
+        using var factory = new StoreXApiFactory();
+        var authenticated = await StoreXTestClient
+            .CreateAuthenticatedClientWithTokensAsync(factory);
+
+        string userName;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var userManager = scope.ServiceProvider
+                .GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<
+                    StoreX.Api.Modules.Identity.Domain.ApplicationUser>>();
+            var user = await userManager.FindByIdAsync(authenticated.UserId.ToString());
+            Assert.NotNull(user);
+
+            userName = user.UserName!;
+            user.BranchId = Guid.NewGuid();
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            Assert.True((await userManager.UpdateAsync(user)).Succeeded);
+        }
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var authenticationService = scope.ServiceProvider
+                .GetRequiredService<StoreX.Api.Modules.Identity.Application.AuthenticationService>();
+            var login = await authenticationService.LoginAsync(
+                new StoreX.Api.Modules.Identity.Application.LoginRequest(
+                    userName,
+                    "StrongPassword123!"));
+
+            Assert.True(login.IsSuccess);
+            Assert.NotNull(login.Value);
+            authenticated.Client.DefaultRequestHeaders.Authorization =
+                new System.Net.Http.Headers.AuthenticationHeaderValue(
+                    "Bearer",
+                    login.Value.AccessToken);
+        }
+
+        var response = await authenticated.Client.GetAsync("/api/identity/users");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task IdentityEndpoints_WithMissingRequiredFields_ShouldReturnBadRequest()
+    {
+        using var factory = new StoreXApiFactory();
+        using var client = factory.CreateClient();
+
+        var login = await client.PostAsJsonAsync(
+            "/api/identity/login",
+            new { userName = (string?)null, password = (string?)null });
+        var refresh = await client.PostAsJsonAsync(
+            "/api/identity/refresh",
+            new { refreshToken = (string?)null });
+        var revoke = await client.PostAsJsonAsync(
+            "/api/identity/revoke",
+            new { refreshToken = " " });
+
+        Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, refresh.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, revoke.StatusCode);
     }
 
     private static RouteEndpoint[] GetEndpoints(StoreXApiFactory factory) =>
