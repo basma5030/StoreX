@@ -1,0 +1,1001 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Moq;
+using StoreX.Api.Modules.Identity.Application;
+using StoreX.Api.Modules.Identity.Application.Abstractions;
+using StoreX.Api.Modules.Identity.Domain;
+using StoreX.Api.Modules.Organization.Contracts;
+using StoreX.Api.Shared;
+
+namespace StoreX.Tests.Identity;
+
+public class UserManagementServiceTests
+{
+    private readonly Mock<UserManager<ApplicationUser>> _userManager;
+    private readonly Mock<IBranchLookup> _branchLookup;
+    private readonly Mock<RoleManager<ApplicationRole>> _roleManager;
+    private readonly Mock<IIdentityPermissionStore> _permissionStore;
+    private readonly Mock<IRefreshTokenStore> _refreshTokenStore;
+    private readonly Mock<IIdentityTransaction> _identityTransaction;
+    private readonly Mock<IIdentityTransactionScope> _transactionScope;
+    private readonly Mock<IClock> _clock;
+    private readonly Mock<ICurrentUser> _currentUser;
+    private readonly Mock<IIdentityUserQuery> _userQuery;
+    private readonly UserManagementService _service;
+
+    public UserManagementServiceTests()
+    {
+        var userStore = new Mock<IUserStore<ApplicationUser>>();
+
+        _userManager = new Mock<UserManager<ApplicationUser>>(
+            userStore.Object,
+            Options.Create(new IdentityOptions()),
+            new PasswordHasher<ApplicationUser>(),
+            Array.Empty<IUserValidator<ApplicationUser>>(),
+            Array.Empty<IPasswordValidator<ApplicationUser>>(),
+            new UpperInvariantLookupNormalizer(),
+            new IdentityErrorDescriber(),
+            Mock.Of<IServiceProvider>(),
+            NullLogger<UserManager<ApplicationUser>>.Instance);
+
+        var roleStore = new Mock<IRoleStore<ApplicationRole>>();
+
+        _roleManager = new Mock<RoleManager<ApplicationRole>>(
+            roleStore.Object,
+            Array.Empty<IRoleValidator<ApplicationRole>>(),
+            new UpperInvariantLookupNormalizer(),
+            new IdentityErrorDescriber(),
+            NullLogger<RoleManager<ApplicationRole>>.Instance);
+
+        _clock = new Mock<IClock>();
+        _clock.Setup(x => x.UtcNow)
+            .Returns(new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc));
+
+        _currentUser = new Mock<ICurrentUser>();
+        _currentUser.Setup(x => x.UserId).Returns(Guid.NewGuid());
+
+        _branchLookup = new Mock<IBranchLookup>();
+        _refreshTokenStore = new Mock<IRefreshTokenStore>();
+        _identityTransaction = new Mock<IIdentityTransaction>();
+        _transactionScope = new Mock<IIdentityTransactionScope>();
+
+        _identityTransaction
+            .Setup(x => x.BeginAsync(
+                System.Data.IsolationLevel.ReadCommitted,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(_transactionScope.Object);
+        _permissionStore = new Mock<IIdentityPermissionStore>();
+        _userQuery = new Mock<IIdentityUserQuery>();
+
+        _service = new UserManagementService(
+            _userManager.Object,
+            _roleManager.Object,
+            _clock.Object,
+            _currentUser.Object,
+            _userQuery.Object,
+            _refreshTokenStore.Object,
+            _identityTransaction.Object,
+            _permissionStore.Object,
+            _branchLookup.Object);
+    }
+
+    [Fact]
+    public async Task CreateUserAsync_WithActiveBranch_ShouldCreateUser()
+    {
+        var branchId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+
+        _branchLookup
+            .Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BranchLookupResponse(
+                branchId, "BR01", "Main Branch", true));
+
+        ApplicationUser? createdUser = null;
+
+        _userManager
+            .Setup(x => x.CreateAsync(
+                It.IsAny<ApplicationUser>(),
+                It.IsAny<string>()))
+            .Callback<ApplicationUser, string>((user, _) =>
+            {
+                user.Id = userId;
+                createdUser = user;
+            })
+            .ReturnsAsync(IdentityResult.Success);
+
+        var request = new CreateUserRequest(
+            "testuser",
+            "Test User",
+            "test@example.com",
+            "StrongPassword123!",
+            branchId);
+
+        var result = await _service.CreateUserAsync(request);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value);
+        Assert.Equal(userId, result.Value.Id);
+        Assert.Equal("testuser", result.Value.UserName);
+        Assert.Equal("Test User", result.Value.DisplayName);
+        Assert.Equal("test@example.com", result.Value.Email);
+        Assert.Equal(branchId, result.Value.BranchId);
+        Assert.True(result.Value.IsActive);
+        Assert.NotNull(createdUser);
+        Assert.Equal(
+            new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc),
+            createdUser.CreatedAtUtc);
+
+        _userManager.Verify(
+            x => x.CreateAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateUserAsync_WithNonExistingBranch_ShouldFail()
+    {
+        var branchId = Guid.NewGuid();
+
+        _branchLookup
+            .Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((BranchLookupResponse?)null);
+
+        var request = new CreateUserRequest(
+            "testuser",
+            "Test User",
+            "test@example.com",
+            "StrongPassword123!",
+            branchId);
+
+        var result = await _service.CreateUserAsync(request);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchNotFound", result.Error.Code);
+
+        _userManager.Verify(
+            x => x.CreateAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateUserAsync_WithInactiveBranch_ShouldFail()
+    {
+        var branchId = Guid.NewGuid();
+
+        _branchLookup
+            .Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BranchLookupResponse(
+                branchId, "BR01", "Inactive Branch", false));
+
+        var request = new CreateUserRequest(
+            "testuser",
+            "Test User",
+            "test@example.com",
+            "StrongPassword123!",
+            branchId);
+
+        var result = await _service.CreateUserAsync(request);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchInactive", result.Error.Code);
+
+        _userManager.Verify(
+            x => x.CreateAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateUserAsync_WithoutBranch_ShouldCreateUser()
+    {
+        _userManager
+            .Setup(x => x.CreateAsync(
+                It.IsAny<ApplicationUser>(),
+                It.IsAny<string>()))
+            .ReturnsAsync(IdentityResult.Success);
+
+        var request = new CreateUserRequest(
+            "testuser",
+            "Test User",
+            "test@example.com",
+            "StrongPassword123!",
+            null);
+
+        var result = await _service.CreateUserAsync(request);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value);
+        Assert.Null(result.Value.BranchId);
+
+        _branchLookup.Verify(
+            x => x.FindByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        _userManager.Verify(
+            x => x.CreateAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateUserAsync_WithInactiveBranch_ShouldFailWithoutUpdatingUser()
+    {
+        var userId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "testuser",
+            DisplayName = "Original Name",
+            Email = "original@example.com",
+            BranchId = null
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+
+        _branchLookup
+            .Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BranchLookupResponse(
+                branchId, "BR02", "Inactive Branch", false));
+
+        var request = new UpdateUserRequest(
+            "Updated Name",
+            "updated@example.com",
+            branchId);
+
+        var result = await _service.UpdateUserAsync(userId, request);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchInactive", result.Error.Code);
+
+        Assert.Equal("Original Name", user.DisplayName);
+        Assert.Equal("original@example.com", user.Email);
+        Assert.Null(user.BranchId);
+
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task AssignRoleAsync_WithInactiveRole_ShouldFailWithoutAssigningRole()
+    {
+        var userId = Guid.NewGuid();
+
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "testuser"
+        };
+
+        var role = new ApplicationRole(IdentityRoles.Employee)
+        {
+            IsActive = false
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+
+        _roleManager
+            .Setup(x => x.FindByNameAsync(IdentityRoles.Employee))
+            .ReturnsAsync(role);
+
+        var result = await _service.AssignRoleAsync(
+            userId,
+            IdentityRoles.Employee);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.RoleInactive", result.Error.Code);
+
+        _userManager.Verify(
+            x => x.AddToRoleAsync(user, IdentityRoles.Employee),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task AssignPermissionToRoleAsync_WhenAlreadyAssigned_ShouldSucceedWithoutDuplicate()
+    {
+        var roleId = Guid.NewGuid();
+        var permissionId = Guid.NewGuid();
+
+        var role = new ApplicationRole(IdentityRoles.Employee)
+        {
+            Id = roleId,
+            IsActive = true
+        };
+
+        var permission = new Permission
+        {
+            Id = permissionId,
+            Code = "Users.Read",
+            Description = "Read users"
+        };
+
+        _roleManager
+            .Setup(x => x.FindByIdAsync(roleId.ToString()))
+            .ReturnsAsync(role);
+
+        _permissionStore
+            .Setup(x => x.GetByIdAsync(permissionId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(permission);
+
+        _permissionStore
+            .Setup(x => x.IsAssignedAsync(roleId, permissionId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var result = await _service.AssignPermissionToRoleAsync(
+            roleId,
+            permissionId);
+
+        Assert.True(result.IsSuccess);
+
+        _permissionStore.Verify(
+            x => x.AddToRole(roleId, permissionId),
+            Times.Never);
+
+        _permissionStore.Verify(
+            x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task RemovePermissionFromRoleAsync_WhenNotAssigned_ShouldFailWithoutRemoving()
+    {
+        var roleId = Guid.NewGuid();
+        var permissionId = Guid.NewGuid();
+
+        _permissionStore
+            .Setup(x => x.GetRolePermissionAsync(roleId, permissionId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((RolePermission?)null);
+
+        var result = await _service.RemovePermissionFromRoleAsync(roleId, permissionId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.RolePermissionNotFound", result.Error.Code);
+
+        _permissionStore.Verify(x => x.RemoveFromRole(It.IsAny<RolePermission>()), Times.Never);
+        _permissionStore.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RemoveRoleAsync_WhenRemovingLastActiveAdmin_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser { Id = userId, UserName = "admin", IsActive = true };
+
+        _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        _userManager.Setup(x => x.IsInRoleAsync(user, IdentityRoles.Admin)).ReturnsAsync(true);
+        _userManager.Setup(x => x.GetUsersInRoleAsync(IdentityRoles.Admin)).ReturnsAsync((IList<ApplicationUser>)new List<ApplicationUser> { user });
+
+        var result = await _service.RemoveRoleAsync(userId, IdentityRoles.Admin);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.CannotRemoveLastAdmin", result.Error.Code);
+
+        _userManager.Verify(x => x.RemoveFromRoleAsync(user, IdentityRoles.Admin), Times.Never);
+    }
+
+    [Fact]
+    public async Task RemoveRoleAsync_WhenAnotherActiveAdminExists_ShouldRemoveRole()
+    {
+        var userId = Guid.NewGuid();
+        var anotherAdminId = Guid.NewGuid();
+        var user = new ApplicationUser { Id = userId, UserName = "admin1", IsActive = true };
+        var anotherAdmin = new ApplicationUser { Id = anotherAdminId, UserName = "admin2", IsActive = true };
+
+        _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        _userManager.Setup(x => x.IsInRoleAsync(user, IdentityRoles.Admin)).ReturnsAsync(true);
+        _userManager.Setup(x => x.GetUsersInRoleAsync(IdentityRoles.Admin)).ReturnsAsync((IList<ApplicationUser>)new List<ApplicationUser> { user, anotherAdmin });
+        _userManager.Setup(x => x.RemoveFromRoleAsync(user, IdentityRoles.Admin)).ReturnsAsync(IdentityResult.Success);
+
+        var result = await _service.RemoveRoleAsync(userId, IdentityRoles.Admin);
+
+        Assert.True(result.IsSuccess);
+        _userManager.Verify(x => x.RemoveFromRoleAsync(user, IdentityRoles.Admin), Times.Once);
+    }
+
+    [Fact]
+    public async Task RemoveRoleAsync_WhenUserIsInactiveAdmin_ShouldAllowRemoval()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser { Id = userId, UserName = "inactive-admin", IsActive = false };
+
+        _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        _userManager.Setup(x => x.IsInRoleAsync(user, IdentityRoles.Admin)).ReturnsAsync(true);
+        _userManager.Setup(x => x.RemoveFromRoleAsync(user, IdentityRoles.Admin)).ReturnsAsync(IdentityResult.Success);
+
+        var result = await _service.RemoveRoleAsync(userId, IdentityRoles.Admin);
+
+        Assert.True(result.IsSuccess);
+        _userManager.Verify(x => x.GetUsersInRoleAsync(IdentityRoles.Admin), Times.Never);
+        _userManager.Verify(x => x.RemoveFromRoleAsync(user, IdentityRoles.Admin), Times.Once);
+    }
+
+    [Fact]
+    public async Task RemoveRoleAsync_WhenIdentityRemovalFails_ShouldReturnFailure()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser { Id = userId, UserName = "employee", IsActive = true };
+
+        _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        _userManager.Setup(x => x.IsInRoleAsync(user, IdentityRoles.Employee)).ReturnsAsync(true);
+        _userManager.Setup(x => x.RemoveFromRoleAsync(user, IdentityRoles.Employee)).ReturnsAsync(IdentityResult.Failed(new IdentityError { Description = "Removal failed." }));
+
+        var result = await _service.RemoveRoleAsync(userId, IdentityRoles.Employee);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.RoleRemovalFailed", result.Error.Code);
+        Assert.Contains("Removal failed.", result.Error.Description);
+        _userManager.Verify(x => x.RemoveFromRoleAsync(user, IdentityRoles.Employee), Times.Once);
+    }
+
+    [Fact]
+    public async Task RemoveRoleAsync_WhenUserDoesNotExist_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+
+        _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync((ApplicationUser?)null);
+
+        var result = await _service.RemoveRoleAsync(userId, IdentityRoles.Employee);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.UserNotFound", result.Error.Code);
+        _userManager.Verify(x => x.RemoveFromRoleAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RemoveRoleAsync_WithInvalidRole_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser { Id = userId, UserName = "employee", IsActive = true };
+        _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        var result = await _service.RemoveRoleAsync(userId, "InvalidRole");
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.InvalidRole", result.Error.Code);
+        _userManager.Verify(x => x.RemoveFromRoleAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()), Times.Never);
+    }
+    [Fact]
+    public async Task RemoveRoleAsync_WhenUserDoesNotHaveRole_ShouldSucceed()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser { Id = userId, UserName = "employee", IsActive = true };
+
+        _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        _userManager.Setup(x => x.IsInRoleAsync(user, IdentityRoles.Employee)).ReturnsAsync(false);
+
+        var result = await _service.RemoveRoleAsync(userId, IdentityRoles.Employee);
+
+        Assert.True(result.IsSuccess);
+        _userManager.Verify(x => x.RemoveFromRoleAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()), Times.Never);
+    }
+    [Fact]
+    public async Task DeactivateUserAsync_ShouldDeactivateUserAndRevokeTokens()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "employee",
+            IsActive = true
+        };
+
+        var tokens = new List<RefreshToken>
+        {
+            new() { UserId = userId, TokenHash = "token-1" },
+            new() { UserId = userId, TokenHash = "token-2" }
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+
+        _refreshTokenStore
+            .Setup(x => x.GetUnrevokedByUserIdAsync(
+                userId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tokens);
+
+        _userManager
+            .Setup(x => x.UpdateAsync(user))
+            .ReturnsAsync(IdentityResult.Success);
+
+        _refreshTokenStore
+            .Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tokens.Count);
+
+        var result = await _service.DeactivateUserAsync(userId);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(user.IsActive);
+        Assert.Equal(new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc), user.UpdatedAtUtc);
+        Assert.All(tokens, token => Assert.Equal(
+            new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc),
+            token.RevokedAtUtc));
+
+        _refreshTokenStore.Verify(
+            x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _transactionScope.Verify(
+            x => x.CommitAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+    [Fact]
+    public async Task DeactivateUserAsync_WhenUpdateFails_ShouldReturnFailure()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "employee",
+            IsActive = true
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+
+        _refreshTokenStore
+            .Setup(x => x.GetUnrevokedByUserIdAsync(
+                userId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<RefreshToken>());
+
+        _userManager
+            .Setup(x => x.UpdateAsync(user))
+            .ReturnsAsync(IdentityResult.Failed(
+                new IdentityError { Description = "Update failed." }));
+
+        var result = await _service.DeactivateUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.UserDeactivationFailed", result.Error.Code);
+        Assert.Contains("Update failed.", result.Error.Description);
+
+        _refreshTokenStore.Verify(
+            x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        _transactionScope.Verify(
+            x => x.CommitAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+    [Fact]
+    public async Task DeactivateUserAsync_WhenUserDoesNotExist_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync((ApplicationUser?)null);
+
+        var result = await _service.DeactivateUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.UserNotFound", result.Error.Code);
+
+        _identityTransaction.Verify(
+            x => x.BeginAsync(
+                It.IsAny<System.Data.IsolationLevel>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+    [Fact]
+    public async Task ActivateUserAsync_ShouldActivateUser()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "employee",
+            IsActive = false
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+
+        _userManager
+            .Setup(x => x.UpdateAsync(user))
+            .ReturnsAsync(IdentityResult.Success);
+
+        var result = await _service.ActivateUserAsync(userId);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(user.IsActive);
+        Assert.Equal(
+            new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc),
+            user.UpdatedAtUtc);
+        Assert.NotNull(user.UpdatedBy);
+
+        _userManager.Verify(x => x.UpdateAsync(user), Times.Once);
+    }
+    [Fact]
+    public async Task ActivateUserAsync_WhenUpdateFails_ShouldReturnFailure()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "employee",
+            IsActive = false
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+
+        _userManager
+            .Setup(x => x.UpdateAsync(user))
+            .ReturnsAsync(IdentityResult.Failed(
+                new IdentityError { Description = "Activation failed." }));
+
+        var result = await _service.ActivateUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.UserActivationFailed", result.Error.Code);
+        Assert.Contains("Activation failed.", result.Error.Description);
+
+        _userManager.Verify(x => x.UpdateAsync(user), Times.Once);
+    }
+    [Fact]
+    public async Task ActivateUserAsync_WhenUserDoesNotExist_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync((ApplicationUser?)null);
+
+        var result = await _service.ActivateUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.UserNotFound", result.Error.Code);
+
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+
+    }
+    [Fact]
+    public async Task ArchiveUserAsync_WhenArchivingSelf_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+
+        _currentUser
+            .Setup(x => x.UserId)
+            .Returns(userId);
+
+        var result = await _service.ArchiveUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.CannotArchiveSelf", result.Error.Code);
+
+        _userManager.Verify(
+            x => x.FindByIdAsync(userId.ToString()),
+            Times.Never);
+
+        _identityTransaction.Verify(
+            x => x.BeginAsync(
+                It.IsAny<System.Data.IsolationLevel>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ArchiveUserAsync_WhenArchivingLastActiveAdmin_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "admin",
+            IsActive = true
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Admin });
+
+        _userManager
+            .Setup(x => x.GetUsersInRoleAsync(IdentityRoles.Admin))
+            .ReturnsAsync((IList<ApplicationUser>)new List<ApplicationUser>
+            {
+                user
+            });
+
+        var result = await _service.ArchiveUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.CannotArchiveLastAdmin", result.Error.Code);
+
+        _identityTransaction.Verify(
+            x => x.BeginAsync(
+                It.IsAny<System.Data.IsolationLevel>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ArchiveUserAsync_ShouldArchiveUserAndRevokeTokens()
+    {
+        var userId = Guid.NewGuid();
+
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "employee",
+            IsActive = true,
+            IsDeleted = false
+        };
+
+        var tokens = new List<RefreshToken>
+        {
+            new()
+            {
+                Id = Guid.NewGuid(),
+                UserId = userId,
+                TokenHash = "token-hash-1",
+                CreatedAtUtc = _clock.Object.UtcNow,
+                ExpiresAtUtc = _clock.Object.UtcNow.AddDays(7)
+            },
+            new()
+            {
+                Id = Guid.NewGuid(),
+                UserId = userId,
+                TokenHash = "token-hash-2",
+                CreatedAtUtc = _clock.Object.UtcNow,
+                ExpiresAtUtc = _clock.Object.UtcNow.AddDays(7)
+            }
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+
+        _userManager
+            .Setup(x => x.UpdateAsync(user))
+            .ReturnsAsync(IdentityResult.Success);
+
+        _refreshTokenStore
+            .Setup(x => x.GetUnrevokedByUserIdIncludingDeletedAsync(
+                userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tokens);
+
+        _refreshTokenStore
+            .Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(2);
+
+        var result = await _service.ArchiveUserAsync(userId);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(user.IsDeleted);
+        Assert.False(user.IsActive);
+
+        Assert.Equal(_clock.Object.UtcNow, user.DeletedAtUtc);
+        Assert.Equal(_currentUser.Object.UserId?.ToString(), user.DeletedBy);
+        Assert.Equal(_clock.Object.UtcNow, user.UpdatedAtUtc);
+        Assert.Equal(_currentUser.Object.UserId?.ToString(), user.UpdatedBy);
+
+        Assert.All(tokens, token =>
+            Assert.Equal(_clock.Object.UtcNow, token.RevokedAtUtc));
+
+        _userManager.Verify(x => x.UpdateAsync(user), Times.Once);
+
+        _refreshTokenStore.Verify(
+            x => x.GetUnrevokedByUserIdIncludingDeletedAsync(
+                userId, It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _refreshTokenStore.Verify(
+            x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        _transactionScope.Verify(
+            x => x.CommitAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task ArchiveUserAsync_WhenUpdateFails_ShouldReturnFailure()
+    {
+        var userId = Guid.NewGuid();
+
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "employee",
+            IsActive = true
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+
+        _userManager
+            .Setup(x => x.UpdateAsync(user))
+            .ReturnsAsync(IdentityResult.Failed(
+                new IdentityError { Description = "Archive failed." }));
+
+        var result = await _service.ArchiveUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.UserArchiveFailed", result.Error.Code);
+        Assert.Contains("Archive failed.", result.Error.Description);
+
+        _refreshTokenStore.Verify(
+            x => x.GetUnrevokedByUserIdIncludingDeletedAsync(
+                userId, It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        _refreshTokenStore.Verify(
+            x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        _transactionScope.Verify(
+            x => x.CommitAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ArchiveUserAsync_WhenUserDoesNotExist_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync((ApplicationUser?)null);
+
+        var result = await _service.ArchiveUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.UserNotFound", result.Error.Code);
+
+        _identityTransaction.Verify(
+            x => x.BeginAsync(
+                It.IsAny<System.Data.IsolationLevel>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task RestoreUserAsync_WhenUserDoesNotExist_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+
+        var userQuery = _userQuery;
+
+        userQuery
+            .Setup(x => x.FindIncludingDeletedAsync(
+                userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ApplicationUser?)null);
+
+        var result = await _service.RestoreUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.UserNotFound", result.Error.Code);
+
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task RestoreUserAsync_WhenUserIsNotArchived_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            IsDeleted = false
+        };
+
+        _userQuery
+            .Setup(x => x.FindIncludingDeletedAsync(
+                userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+
+        var result = await _service.RestoreUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.UserNotArchived", result.Error.Code);
+
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task RestoreUserAsync_ShouldRestoreUser()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            IsDeleted = true,
+            IsActive = false,
+            DeletedAtUtc = DateTime.UtcNow.AddDays(-2),
+            DeletedBy = "previous-user"
+        };
+
+        _currentUser.Setup(x => x.UserId).Returns(Guid.NewGuid());
+
+        _userQuery
+            .Setup(x => x.FindIncludingDeletedAsync(
+                userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+
+        _userManager
+            .Setup(x => x.UpdateAsync(user))
+            .ReturnsAsync(IdentityResult.Success);
+
+        var result = await _service.RestoreUserAsync(userId);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(user.IsDeleted);
+        Assert.Null(user.DeletedAtUtc);
+        Assert.Null(user.DeletedBy);
+        Assert.True(user.IsActive);
+        Assert.Equal(_clock.Object.UtcNow, user.UpdatedAtUtc);
+        Assert.Equal(_currentUser.Object.UserId?.ToString(), user.UpdatedBy);
+
+        _userManager.Verify(
+            x => x.UpdateAsync(user),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task RestoreUserAsync_WhenUpdateFails_ShouldReturnFailure()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            IsDeleted = true,
+            IsActive = false
+        };
+
+        _userQuery
+            .Setup(x => x.FindIncludingDeletedAsync(
+                userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+
+        _userManager
+            .Setup(x => x.UpdateAsync(user))
+            .ReturnsAsync(IdentityResult.Failed(
+                new IdentityError { Description = "Restore failed" }));
+
+        var result = await _service.RestoreUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.UserRestoreFailed", result.Error.Code);
+        Assert.Contains("Restore failed", result.Error.Description);
+
+        _userManager.Verify(
+            x => x.UpdateAsync(user),
+            Times.Once);
+    }
+}

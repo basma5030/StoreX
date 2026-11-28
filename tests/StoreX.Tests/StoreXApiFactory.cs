@@ -25,7 +25,10 @@ public sealed class StoreXApiFactory : WebApplicationFactory<Program>
             configuration.AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
-                    ["ConnectionStrings:StoreX"] = "Testing"
+                    ["ConnectionStrings:StoreX"] = "Testing",
+                    ["Jwt:SecretKey"] = "StoreX-Integration-Tests-Only-Secret-Key-2026!",
+                    ["Jwt:Issuer"] = "StoreX.Tests",
+                    ["Jwt:Audience"] = "StoreX.Tests"
                 });
         });
 

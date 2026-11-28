@@ -1,16 +1,14 @@
+using System.Data;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
+using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Shared;
-using StoreX.Api.Infrastructure.Persistence;
-using System.Security.Cryptography;
-using Microsoft.EntityFrameworkCore;
-using System.Data;
-
 
 namespace StoreX.Api.Modules.Identity.Application;
 
@@ -19,31 +17,29 @@ public sealed class AuthenticationService
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IClock _clock;
     private readonly IConfiguration _configuration;
-    private readonly StoreXDbContext _dbContext;
+    private readonly IRefreshTokenStore _refreshTokenStore;
+    private readonly IIdentityTransaction _identityTransaction;
 
     public AuthenticationService(
-     UserManager<ApplicationUser> userManager,
-     IClock clock,
-     IConfiguration configuration,
-     StoreXDbContext dbContext)
+        UserManager<ApplicationUser> userManager,
+        IClock clock,
+        IConfiguration configuration,
+        IRefreshTokenStore refreshTokenStore,
+        IIdentityTransaction identityTransaction)
     {
         _userManager = userManager;
         _clock = clock;
         _configuration = configuration;
-        _dbContext = dbContext;
+        _refreshTokenStore = refreshTokenStore;
+        _identityTransaction = identityTransaction;
     }
+
     public async Task<Result<ApplicationUser>> ValidateUserAsync(
-    LoginRequest request)
+        LoginRequest request)
     {
         var user = await _userManager.FindByNameAsync(request.UserName);
 
-        if (user is null)
-        {
-            return Result<ApplicationUser>.Failure(
-                new Error("Auth.InvalidCredentials", "Invalid username or password."));
-        }
-
-        if (!user.IsActive || user.IsDeleted)
+        if (user is null || !user.IsActive || user.IsDeleted)
         {
             return Result<ApplicationUser>.Failure(
                 new Error("Auth.InvalidCredentials", "Invalid username or password."));
@@ -61,8 +57,9 @@ public sealed class AuthenticationService
 
         return Result<ApplicationUser>.Success(user);
     }
+
     private (string Token, DateTime ExpiresAtUtc) GenerateAccessToken(
-    ApplicationUser user)
+        ApplicationUser user)
     {
         var jwtSettings = _configuration.GetSection("Jwt");
 
@@ -76,11 +73,11 @@ public sealed class AuthenticationService
             jwtSettings["ExpirationInMinutes"] ?? "60");
 
         var claims = new List<Claim>
-    {
-        new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-        new(ClaimTypes.Name, user.DisplayName),
-        new(ClaimTypes.Email, user.Email ?? string.Empty)
-    };
+        {
+            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new(ClaimTypes.Name, user.DisplayName),
+            new(ClaimTypes.Email, user.Email ?? string.Empty)
+        };
 
         if (user.BranchId.HasValue)
         {
@@ -104,16 +101,15 @@ public sealed class AuthenticationService
             signingCredentials: credentials);
 
         return (
-     new JwtSecurityTokenHandler().WriteToken(token),
-     expiresAt);
+            new JwtSecurityTokenHandler().WriteToken(token),
+            expiresAt);
     }
+
     private async Task<(string Token, RefreshToken Entity)>
-     CreateRefreshTokenAsync(ApplicationUser user)
+        CreateRefreshTokenAsync(ApplicationUser user)
     {
         var randomBytes = RandomNumberGenerator.GetBytes(64);
-
         var refreshToken = Convert.ToBase64String(randomBytes);
-
         var tokenHash = HashRefreshToken(refreshToken);
 
         var expirationInDays = int.Parse(
@@ -127,10 +123,11 @@ public sealed class AuthenticationService
             ExpiresAtUtc = _clock.UtcNow.AddDays(expirationInDays)
         };
 
-        await _dbContext.Set<RefreshToken>().AddAsync(tokenEntity);
+        _refreshTokenStore.Add(tokenEntity);
 
         return (refreshToken, tokenEntity);
     }
+
     private static string HashRefreshToken(string refreshToken)
     {
         var hash = SHA256.HashData(
@@ -145,11 +142,10 @@ public sealed class AuthenticationService
         var tokenHash = HashRefreshToken(request.RefreshToken);
 
         await using var transaction =
-            await _dbContext.Database.BeginTransactionAsync(
+            await _identityTransaction.BeginAsync(
                 IsolationLevel.Serializable);
 
-        var storedToken = await _dbContext.Set<RefreshToken>()
-            .FirstOrDefaultAsync(token => token.TokenHash == tokenHash);
+        var storedToken = await _refreshTokenStore.FindByHashAsync(tokenHash);
 
         if (storedToken is null)
         {
@@ -157,23 +153,20 @@ public sealed class AuthenticationService
                 new Error("Auth.InvalidRefreshToken", "Invalid or expired refresh token."));
         }
 
-        // Detect reuse of a rotated token.
         if (storedToken.RevokedAtUtc.HasValue)
         {
             if (storedToken.ReplacedByTokenId.HasValue)
             {
-                var activeTokens = await _dbContext.Set<RefreshToken>()
-                    .Where(token =>
-                        token.UserId == storedToken.UserId &&
-                        token.RevokedAtUtc == null)
-                    .ToListAsync();
+                var activeTokens =
+                    await _refreshTokenStore.GetUnrevokedByUserIdAsync(
+                        storedToken.UserId);
 
                 foreach (var token in activeTokens)
                 {
                     token.RevokedAtUtc = _clock.UtcNow;
                 }
 
-                await _dbContext.SaveChangesAsync();
+                await _refreshTokenStore.SaveChangesAsync();
                 await transaction.CommitAsync();
             }
 
@@ -190,11 +183,11 @@ public sealed class AuthenticationService
         var user = await _userManager.FindByIdAsync(
             storedToken.UserId.ToString());
 
-        if (user is null || !user.IsActive)
+        if (user is null || !user.IsActive || user.IsDeleted)
         {
             storedToken.RevokedAtUtc = _clock.UtcNow;
 
-            await _dbContext.SaveChangesAsync();
+            await _refreshTokenStore.SaveChangesAsync();
             await transaction.CommitAsync();
 
             return Result<RefreshTokenResponse>.Failure(
@@ -209,7 +202,7 @@ public sealed class AuthenticationService
         storedToken.RevokedAtUtc = _clock.UtcNow;
         storedToken.ReplacedByTokenId = replacementToken.Id;
 
-        await _dbContext.SaveChangesAsync();
+        await _refreshTokenStore.SaveChangesAsync();
         await transaction.CommitAsync();
 
         return Result<RefreshTokenResponse>.Success(
@@ -220,7 +213,7 @@ public sealed class AuthenticationService
     }
 
     public async Task<Result<LoginResponse>> LoginAsync(
-     LoginRequest request)
+        LoginRequest request)
     {
         var validationResult = await ValidateUserAsync(request);
 
@@ -234,9 +227,7 @@ public sealed class AuthenticationService
         var (accessToken, expiresAt) = GenerateAccessToken(user);
         var (refreshToken, _) = await CreateRefreshTokenAsync(user);
 
-        await _dbContext.SaveChangesAsync();
-
-
+        await _refreshTokenStore.SaveChangesAsync();
 
         return Result<LoginResponse>.Success(
             new LoginResponse(
@@ -252,10 +243,11 @@ public sealed class AuthenticationService
     {
         var tokenHash = HashRefreshToken(request.RefreshToken);
 
-        var storedToken = await _dbContext.Set<RefreshToken>()
-            .FirstOrDefaultAsync(token => token.TokenHash == tokenHash);
+        var storedToken = await _refreshTokenStore.FindByHashAsync(tokenHash);
 
-        if (storedToken is null || !storedToken.IsActive)
+        if (storedToken is null ||
+            storedToken.RevokedAtUtc.HasValue ||
+            storedToken.ExpiresAtUtc <= _clock.UtcNow)
         {
             return Result.Failure(
                 new Error("Auth.InvalidRefreshToken", "Invalid or expired refresh token."));
@@ -263,9 +255,8 @@ public sealed class AuthenticationService
 
         storedToken.RevokedAtUtc = _clock.UtcNow;
 
-        await _dbContext.SaveChangesAsync();
+        await _refreshTokenStore.SaveChangesAsync();
 
         return Result.Success();
     }
-
 }
