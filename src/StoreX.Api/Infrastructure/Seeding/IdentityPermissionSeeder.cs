@@ -3,7 +3,7 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Modules.Identity.Application.Abstractions;
-using StoreX.Api.Modules.Identity.Contracts;
+using StoreX.Api.Shared.Authorization;
 using StoreX.Api.Modules.Identity.Domain;
 
 namespace StoreX.Api.Infrastructure.Seeding;

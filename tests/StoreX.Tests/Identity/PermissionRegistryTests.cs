@@ -1,5 +1,5 @@
 using StoreX.Api.Infrastructure.Authorization;
-using StoreX.Api.Modules.Identity.Contracts;
+using StoreX.Api.Shared.Authorization;
 
 namespace StoreX.Tests.Identity;
 

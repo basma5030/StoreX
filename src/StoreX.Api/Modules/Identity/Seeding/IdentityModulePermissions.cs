@@ -1,5 +1,5 @@
 
-using StoreX.Api.Modules.Identity.Contracts;
+using StoreX.Api.Shared.Authorization;
 using StoreX.Api.Modules.Identity.Domain;
 
 namespace StoreX.Api.Modules.Identity.Seeding;

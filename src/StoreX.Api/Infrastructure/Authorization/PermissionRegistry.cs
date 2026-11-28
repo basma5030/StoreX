@@ -1,4 +1,4 @@
-using StoreX.Api.Modules.Identity.Contracts;
+using StoreX.Api.Shared.Authorization;
 
 namespace StoreX.Api.Infrastructure.Authorization;
 
