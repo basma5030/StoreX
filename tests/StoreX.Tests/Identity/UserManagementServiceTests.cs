@@ -61,7 +61,19 @@ public class UserManagementServiceTests
             .Returns(new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc));
 
         _currentUser = new Mock<ICurrentUser>();
-        _currentUser.Setup(x => x.UserId).Returns(Guid.NewGuid());
+        var currentUserId = Guid.NewGuid();
+        _currentUser.Setup(x => x.UserId).Returns(currentUserId);
+
+        var currentAdmin = new ApplicationUser
+        {
+            Id = currentUserId,
+            UserName = "test-admin",
+            IsActive = true
+        };
+        _userManager.Setup(x => x.FindByIdAsync(currentUserId.ToString()))
+            .ReturnsAsync(currentAdmin);
+        _userManager.Setup(x => x.GetRolesAsync(currentAdmin))
+            .ReturnsAsync(new List<string> { IdentityRoles.Admin });
 
         _branchLookup = new Mock<IBranchLookup>();
         _refreshTokenStore = new Mock<IRefreshTokenStore>();
@@ -96,6 +108,67 @@ public class UserManagementServiceTests
             _identityTransaction.Object,
             _permissionStore.Object,
             _branchLookup.Object);
+    }
+
+    [Fact]
+    public async Task GetUsersAsync_ForBranchScopedUser_ShouldRequestOnlyOwnBranch()
+    {
+        var currentUserId = _currentUser.Object.UserId!.Value;
+        var currentBranchId = Guid.NewGuid();
+        var employee = new ApplicationUser
+        {
+            Id = currentUserId,
+            UserName = "branch-user",
+            BranchId = currentBranchId,
+            IsActive = true
+        };
+        _userManager.Setup(x => x.FindByIdAsync(currentUserId.ToString()))
+            .ReturnsAsync(employee);
+        _userManager.Setup(x => x.GetRolesAsync(employee))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+        _currentUser.Setup(x => x.BranchId).Returns(currentBranchId);
+
+        _userQuery.Setup(x => x.GetAllActiveAsync(
+                currentBranchId, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<UserResponse>());
+
+        await _service.GetUsersAsync();
+
+        _userQuery.Verify(x => x.GetAllActiveAsync(
+            currentBranchId, false, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetUserByIdAsync_ForDifferentBranch_ShouldBeDenied()
+    {
+        var targetId = Guid.NewGuid();
+        var currentBranchId = Guid.NewGuid();
+        var target = new ApplicationUser
+        {
+            Id = targetId,
+            UserName = "other-branch",
+            BranchId = Guid.NewGuid()
+        };
+        var callerId = _currentUser.Object.UserId!.Value;
+        var caller = new ApplicationUser
+        {
+            Id = callerId,
+            UserName = "branch-user",
+            BranchId = currentBranchId,
+            IsActive = true
+        };
+        _userManager.Setup(x => x.FindByIdAsync(callerId.ToString()))
+            .ReturnsAsync(caller);
+        _userManager.Setup(x => x.GetRolesAsync(caller))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+        _currentUser.Setup(x => x.BranchId).Returns(currentBranchId);
+        _userManager.Setup(x => x.FindByIdAsync(targetId.ToString()))
+            .ReturnsAsync(target);
+
+        var result = await _service.GetUserByIdAsync(targetId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchAccessDenied", result.Error.Code);
     }
 
     [Fact]
