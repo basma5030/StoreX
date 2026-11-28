@@ -116,13 +116,16 @@ public sealed class AuthenticationService
                 return false;
         }
 
-        var requiresBranch = roles.Any(role => role != IdentityRoles.Admin);
+        // Admin is a system-wide role, even if it also has another role assigned.
+        var isSystemAdmin = roles.Contains(
+            IdentityRoles.Admin,
+            StringComparer.OrdinalIgnoreCase);
 
-        if (requiresBranch && user.BranchId is null)
+        if (!isSystemAdmin && user.BranchId is null)
             return false;
 
         // A system administrator is global and is not constrained by branch state.
-        if (roles.Contains(IdentityRoles.Admin, StringComparer.OrdinalIgnoreCase))
+        if (isSystemAdmin)
             return true;
 
         if (user.BranchId is null)
