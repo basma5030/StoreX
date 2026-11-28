@@ -25,6 +25,7 @@ public static class IdentityEndpoints
             return Results.Ok(result.Value);
         })
         .AllowAnonymous()
+        .RequireRateLimiting("login")
         .WithName("Login");
         group.MapPost("/refresh", async (
     [FromBody] RefreshTokenRequest request,
