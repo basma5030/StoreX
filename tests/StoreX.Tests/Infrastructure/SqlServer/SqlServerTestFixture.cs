@@ -43,6 +43,27 @@ public sealed class SqlServerTestFixture : IAsyncLifetime
                 $"SQL Server integration tests must use '{ExpectedDatabaseName}'.");
         }
 
+        // The CI SQL Server service starts with only the system databases.
+        // Create the isolated test database before applying the migrations.
+        var masterConnectionStringBuilder =
+            new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(_connectionString)
+            {
+                InitialCatalog = "master"
+            };
+
+        await using (var masterConnection = new Microsoft.Data.SqlClient.SqlConnection(
+            masterConnectionStringBuilder.ConnectionString))
+        {
+            await masterConnection.OpenAsync();
+
+            await using var command = masterConnection.CreateCommand();
+            command.CommandText =
+                $"IF DB_ID(N'{ExpectedDatabaseName}') IS NULL " +
+                $"CREATE DATABASE [{ExpectedDatabaseName}];";
+
+            await command.ExecuteNonQueryAsync();
+        }
+
         var services = new ServiceCollection();
 
         services.AddHttpContextAccessor();
@@ -74,6 +95,8 @@ public sealed class SqlServerTestFixture : IAsyncLifetime
         {
             "20261112165445_InitialCreate",
             "20261112205810_AddAuditLogs",
+            "20261121150214_AddIdentity",
+            "20261122123824_AddRefreshTokenReplacementRelation",
             "20261128021609_AddAuditEntityKey"
         };
 
