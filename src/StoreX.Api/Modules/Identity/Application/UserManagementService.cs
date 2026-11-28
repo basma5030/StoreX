@@ -515,12 +515,12 @@ public sealed class UserManagementService
 
         user.SecurityStamp = Guid.NewGuid().ToString("N");
         var regularStampUpdate = await _userManager.UpdateAsync(user);
-        if (!adminStampUpdate.Succeeded)
+        if (!regularStampUpdate.Succeeded)
         {
             return Result.Failure(
                 new Error(
                     "Identity.RoleRemovalFailed",
-                    string.Join(", ", adminStampUpdate.Errors.Select(error => error.Description))));
+                    string.Join(", ", regularStampUpdate.Errors.Select(error => error.Description))));
         }
 
         return Result.Success();
