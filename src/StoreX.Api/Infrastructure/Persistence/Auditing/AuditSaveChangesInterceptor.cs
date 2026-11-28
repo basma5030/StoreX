@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using StoreX.Api.Shared;
@@ -139,7 +140,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             {
                 var propertyName = property.Metadata.Name;
 
-                if (IsSensitiveProperty(propertyName))
+                if (IsSensitiveProperty(propertyName, entry.Metadata.ClrType))
                     continue;
 
                 if (property.Metadata.IsPrimaryKey())
@@ -206,8 +207,18 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             context.Set<AuditLog>().AddRange(auditLogs);
     }
 
-    private static bool IsSensitiveProperty(string propertyName)
+    private static bool IsSensitiveProperty(
+        string propertyName,
+        Type entityType)
     {
+        // Identity stores authenticator keys and other provider tokens in the
+        // generic UserToken.Value column, so redact that value from audit logs.
+        if (entityType == typeof(IdentityUserToken<Guid>) &&
+            propertyName == nameof(IdentityUserToken<Guid>.Value))
+        {
+            return true;
+        }
+
         string[] sensitiveTerms =
         [
             "Password",
