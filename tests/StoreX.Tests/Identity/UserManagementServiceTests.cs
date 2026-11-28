@@ -983,12 +983,9 @@ public class UserManagementServiceTests
             .Setup(x => x.GetRolesAsync(user))
             .ReturnsAsync(new List<string> { IdentityRoles.Admin });
 
-        _userManager
-            .Setup(x => x.GetUsersInRoleAsync(IdentityRoles.Admin))
-            .ReturnsAsync((IList<ApplicationUser>)new List<ApplicationUser>
-            {
-                user
-            });
+        _userQuery
+            .Setup(x => x.CountActiveAdminsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
 
         var result = await _service.ArchiveUserAsync(userId);
 
