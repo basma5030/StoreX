@@ -65,6 +65,11 @@ public class UserManagementServiceTests
 
         _branchLookup = new Mock<IBranchLookup>();
         _refreshTokenStore = new Mock<IRefreshTokenStore>();
+        _refreshTokenStore
+            .Setup(x => x.GetUnrevokedByUserIdAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<RefreshToken>());
         _identityTransaction = new Mock<IIdentityTransaction>();
         _transactionScope = new Mock<IIdentityTransactionScope>();
 
