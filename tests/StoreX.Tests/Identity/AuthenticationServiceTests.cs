@@ -273,6 +273,32 @@ public class AuthenticationServiceTests
     }
 
     [Fact]
+    public async Task LoginAsync_WhenLegacyUserHasLockoutDisabled_ShouldEnableLockout()
+    {
+        var user = CreateUser();
+
+        _userManager
+            .Setup(x => x.FindByNameAsync("alice"))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.GetLockoutEnabledAsync(user))
+            .ReturnsAsync(false);
+        _userManager
+            .Setup(x => x.SetLockoutEnabledAsync(user, true))
+            .ReturnsAsync(IdentityResult.Success);
+        _userManager
+            .Setup(x => x.CheckPasswordAsync(user, "wrong-password"))
+            .ReturnsAsync(false);
+
+        var result = await _service.LoginAsync(
+            new LoginRequest("alice", "wrong-password"));
+
+        Assert.True(result.IsFailure);
+        _userManager.Verify(x => x.SetLockoutEnabledAsync(user, true), Times.Once);
+        _userManager.Verify(x => x.AccessFailedAsync(user), Times.Once);
+    }
+
+    [Fact]
     public async Task LoginAsync_WhenUserIsLockedOut_ShouldFailWithoutCheckingPassword()
     {
         var user = CreateUser();
