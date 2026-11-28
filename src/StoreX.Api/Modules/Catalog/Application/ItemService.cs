@@ -6,7 +6,7 @@ using StoreX.Api.Shared;
 
 namespace StoreX.Api.Modules.Catalog.Application;
 
-public sealed class ItemService : IItemService
+public sealed class ItemService : IItemService, IItemLookup
 {
     private readonly StoreXDbContext _dbContext;
 
@@ -30,7 +30,7 @@ public sealed class ItemService : IItemService
         if (normalizedCode.Length > 50)
             return ValidationFailure<ItemResponse>("Item code cannot exceed 50 characters.");
 
-        // التحقق من أن الكود غير مكرر
+        
         var exists = await _dbContext.Items
             .IgnoreQueryFilters()
             .AnyAsync(i => i.Code == normalizedCode, cancellationToken);
@@ -38,7 +38,7 @@ public sealed class ItemService : IItemService
         if (exists)
             return Result<ItemResponse>.Failure(ItemErrors.DuplicateCode);
 
-        // التحقق من وجود التصنيف والوحدة
+
         var categoryExists = await _dbContext.Categories
             .AnyAsync(c => c.Id == request.CategoryId, cancellationToken);
 
@@ -111,7 +111,7 @@ public sealed class ItemService : IItemService
         if (string.IsNullOrWhiteSpace(request.Name))
             return ValidationFailure<ItemResponse>("Item name is required.");
 
-        // التحقق من وجود التصنيف والوحدة
+        
         var categoryExists = await _dbContext.Categories
             .AnyAsync(c => c.Id == request.CategoryId, cancellationToken);
         if (!categoryExists)
@@ -179,5 +179,22 @@ public sealed class ItemService : IItemService
             item.IsActive,
             item.CreatedAtUtc,
             item.UpdatedAtUtc);
+    }
+    public async Task<ItemLookupResponse?> FindByIdAsync(
+    Guid itemId,
+    CancellationToken cancellationToken = default)
+    {
+        var item = await _dbContext.Items
+            .AsNoTracking()
+            .FirstOrDefaultAsync(i => i.Id == itemId, cancellationToken);
+
+        if (item is null)
+            return null;
+
+        return new ItemLookupResponse(
+            item.Id,
+            item.Code,
+            item.Name,
+            item.IsActive);
     }
 }
