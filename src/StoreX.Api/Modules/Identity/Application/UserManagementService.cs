@@ -63,21 +63,6 @@ public sealed class UserManagementService
                     "A valid username, email address, and password are required."));
         }
 
-        if (request is null)
-        {
-            return Result<UserResponse>.Failure(
-                new Error("Identity.InvalidUserRequest", "A user request is required."));
-        }
-
-        var email = request.Email?.Trim();
-        if (string.IsNullOrWhiteSpace(email) ||
-            !MailAddress.TryCreate(email, out var parsedEmail) ||
-            !string.Equals(parsedEmail.Address, email, StringComparison.OrdinalIgnoreCase))
-        {
-            return Result<UserResponse>.Failure(
-                new Error("Identity.InvalidEmail", "A valid email address is required."));
-        }
-
         var displayName = request.DisplayName?.Trim();
         if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 150)
         {
@@ -158,6 +143,21 @@ public sealed class UserManagementService
     Guid userId,
     UpdateUserRequest request)
     {
+        if (request is null)
+        {
+            return Result<UserResponse>.Failure(
+                new Error("Identity.InvalidUserRequest", "A user request is required."));
+        }
+
+        var email = request.Email?.Trim();
+        if (string.IsNullOrWhiteSpace(email) ||
+            !MailAddress.TryCreate(email, out var parsedEmail) ||
+            !string.Equals(parsedEmail.Address, email, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<UserResponse>.Failure(
+                new Error("Identity.InvalidEmail", "A valid email address is required."));
+        }
+
         var displayName = request.DisplayName?.Trim();
         if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 150)
         {
