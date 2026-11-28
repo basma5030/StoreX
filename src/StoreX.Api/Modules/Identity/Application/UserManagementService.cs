@@ -96,15 +96,6 @@ public sealed class UserManagementService
     }
     public async Task<Result<UserResponse>> GetUserByIdAsync(Guid userId)
     {
-        var displayName = request.DisplayName?.Trim();
-        if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 150)
-        {
-            return Result<UserResponse>.Failure(
-                new Error(
-                    "Identity.InvalidDisplayName",
-                    "Display name is required and must not exceed 150 characters."));
-        }
-
         var user = await _userManager.FindByIdAsync(userId.ToString());
 
         if (user is null)
@@ -131,6 +122,15 @@ public sealed class UserManagementService
     Guid userId,
     UpdateUserRequest request)
     {
+        var displayName = request.DisplayName?.Trim();
+        if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 150)
+        {
+            return Result<UserResponse>.Failure(
+                new Error(
+                    "Identity.InvalidDisplayName",
+                    "Display name is required and must not exceed 150 characters."));
+        }
+
         var user = await _userManager.FindByIdAsync(userId.ToString());
 
         if (user is null)
