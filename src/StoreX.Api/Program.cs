@@ -9,6 +9,7 @@ using StoreX.Api.Infrastructure.Seeding;
 using StoreX.Api.Modules.Catalog.Application;
 using StoreX.Api.Modules.Catalog.Contracts;
 using StoreX.Api.Modules.Catalog.Endpoints;
+using StoreX.Api.Modules.Catalog.Seeding;
 using StoreX.Api.Modules.Organization.Application;
 using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Modules.Organization.Endpoints;
@@ -29,6 +30,7 @@ builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddScoped<StoreXSeederRunner>();
 
 builder.Services.AddStoreXSeeder<OrganizationSeeder>();
+builder.Services.AddStoreXSeeder<CatalogSeeder>();
 builder.Services.AddScoped<BranchService>();
 builder.Services.AddScoped<IBranchService>(
     serviceProvider => serviceProvider.GetRequiredService<BranchService>());
@@ -54,6 +56,9 @@ builder.Services.AddScoped<IPriceService>(
 builder.Services.AddScoped<PriceProposalService>();
 builder.Services.AddScoped<IPriceProposalService>(
     serviceProvider => serviceProvider.GetRequiredService<PriceProposalService>());
+
+builder.Services.AddScoped<IItemLookup>(
+    serviceProvider => serviceProvider.GetRequiredService<ItemService>());
 
 // Register application services
 builder.Services.AddOpenApi();
