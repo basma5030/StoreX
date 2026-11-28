@@ -38,6 +38,29 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
             "StoreX:IdentityPermissions",
             cancellationToken);
 
+        var registeredCodes = _permissionRegistry.GetAllPermissions()
+            .Select(permission => permission.Code)
+            .ToArray();
+
+        // Keep obsolete permission rows for historical references, but remove
+        // every role assignment so reintroducing the same code later does not
+        // silently restore an old grant.
+        var stalePermissionIds = await _dbContext.Set<Permission>()
+            .Where(permission => !registeredCodes.Contains(permission.Code))
+            .Select(permission => permission.Id)
+            .ToListAsync(cancellationToken);
+
+        if (stalePermissionIds.Count > 0)
+        {
+            var staleAssignments = await _dbContext.Set<RolePermission>()
+                .Where(rolePermission =>
+                    stalePermissionIds.Contains(rolePermission.PermissionId))
+                .ToListAsync(cancellationToken);
+
+            _dbContext.Set<RolePermission>().RemoveRange(staleAssignments);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+
         foreach (var permissionDefinition in _permissionRegistry.GetAllPermissions())
         {
             var permission = await _dbContext.Set<Permission>()
@@ -66,9 +89,6 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
 
         // Provision only currently registered permissions for Admin. Historical
         // permission rows are retained, but are not re-granted after removal.
-        var registeredCodes = _permissionRegistry.GetAllPermissions()
-            .Select(permission => permission.Code)
-            .ToArray();
         var permissions = await _dbContext.Set<Permission>()
             .Where(permission => registeredCodes.Contains(permission.Code))
             .ToListAsync(cancellationToken);
