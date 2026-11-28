@@ -1,4 +1,6 @@
-using System.Text;\nusing System.Threading.RateLimiting;\nusing Microsoft.AspNetCore.RateLimiting;
+using System.Text;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -239,7 +241,8 @@ builder.Services
     .AddDbContextCheck<StoreXDbContext>("database");
 
 var app = builder.Build();
-app.UseExceptionHandler();\napp.UseRateLimiter();
+app.UseExceptionHandler();
+app.UseRateLimiter();
 
 // Initialize database before accepting requests.
 await using (var scope = app.Services.CreateAsyncScope())
