@@ -1,4 +1,6 @@
 using System.Data;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
@@ -46,6 +48,10 @@ public class AuthenticationServiceTests
         _clock = new Mock<IClock>();
 
         _clock.Setup(x => x.UtcNow).Returns(_now);
+
+        _userManager
+            .Setup(x => x.GetRolesAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync(new List<string>());
 
         _identityTransaction
             .Setup(x => x.BeginAsync(
@@ -110,6 +116,10 @@ public class AuthenticationServiceTests
             .Setup(x => x.CheckPasswordAsync(user, "correct-password"))
             .ReturnsAsync(true);
 
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Admin });
+
         RefreshToken? addedToken = null;
 
         _refreshTokenStore
@@ -125,6 +135,12 @@ public class AuthenticationServiceTests
         Assert.Equal("Alice", result.Value.DisplayName);
         Assert.False(string.IsNullOrWhiteSpace(result.Value.AccessToken));
         Assert.False(string.IsNullOrWhiteSpace(result.Value.RefreshToken));
+
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(result.Value.AccessToken);
+        Assert.Contains(
+            jwt.Claims,
+            claim => claim.Type == ClaimTypes.Role &&
+                     claim.Value == IdentityRoles.Admin);
         Assert.Equal(_now.AddMinutes(60), result.Value.AccessTokenExpiresAtUtc);
 
         Assert.NotNull(addedToken);
