@@ -57,7 +57,7 @@ public sealed class IdentityPermissionStoreTests
         context.UserRoles.Add(new IdentityUserRole<Guid> { UserId = admin.Id, RoleId = role.Id });
         await context.SaveChangesAsync();
 
-        Assert.False(await CreateStore(context, permission.Code)
+        Assert.False(await CreateStore(context, "Future.Module.Permission")
             .HasPermissionAsync(admin.Id, "Future.Module.Permission"));
     }
 
@@ -80,7 +80,7 @@ public sealed class IdentityPermissionStoreTests
         context.RolePermissions.Add(new RolePermission { RoleId = role.Id, PermissionId = permission.Id });
         await context.SaveChangesAsync();
 
-        Assert.False(await new EfIdentityPermissionStore(context)
+        Assert.False(await CreateStore(context, permission.Code)
             .HasPermissionAsync(employee.Id, permission.Code));
     }
 
