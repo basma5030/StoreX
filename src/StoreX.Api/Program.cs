@@ -1,19 +1,19 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Scalar.AspNetCore;
-
 using StoreX.Api.Infrastructure;
+using StoreX.Api.Infrastructure.Exceptions;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Infrastructure.Persistence.Auditing;
 using StoreX.Api.Infrastructure.Seeding;
+using StoreX.Api.Modules.Catalog.Application;
+using StoreX.Api.Modules.Catalog.Contracts;
+using StoreX.Api.Modules.Catalog.Endpoints;
 using StoreX.Api.Modules.Organization.Application;
 using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Modules.Organization.Endpoints;
 using StoreX.Api.Modules.Organization.Seeding;
-using StoreX.Api.Modules.Catalog.Application;
-using StoreX.Api.Modules.Catalog.Endpoints;
 using StoreX.Api.Shared;
-using StoreX.Api.Infrastructure.Exceptions;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -34,15 +34,26 @@ builder.Services.AddScoped<IBranchService>(
     serviceProvider => serviceProvider.GetRequiredService<BranchService>());
 builder.Services.AddScoped<IBranchLookup>(
     serviceProvider => serviceProvider.GetRequiredService<BranchService>());
+
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<ICategoryService>(
     serviceProvider => serviceProvider.GetRequiredService<CategoryService>());
+
 builder.Services.AddScoped<UnitService>();
 builder.Services.AddScoped<IUnitService>(
     serviceProvider => serviceProvider.GetRequiredService<UnitService>());
+
 builder.Services.AddScoped<ItemService>();
 builder.Services.AddScoped<IItemService>(
     serviceProvider => serviceProvider.GetRequiredService<ItemService>());
+
+builder.Services.AddScoped<PriceService>();
+builder.Services.AddScoped<IPriceService>(
+    serviceProvider => serviceProvider.GetRequiredService<PriceService>());
+
+builder.Services.AddScoped<PriceProposalService>();
+builder.Services.AddScoped<IPriceProposalService>(
+    serviceProvider => serviceProvider.GetRequiredService<PriceProposalService>());
 
 // Register application services
 builder.Services.AddOpenApi();
@@ -111,6 +122,7 @@ app.MapBranchEndpoints();
 app.MapCategoryEndpoints();
 app.MapUnitEndpoints();
 app.MapItemEndpoints();
+app.MapPriceProposalEndpoints();
 app.Run();
 
 public partial class Program { }
