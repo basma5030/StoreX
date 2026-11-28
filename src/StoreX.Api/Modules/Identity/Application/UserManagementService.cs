@@ -42,6 +42,15 @@ public sealed class UserManagementService
     public async Task<Result<UserResponse>> CreateUserAsync(
     CreateUserRequest request)
     {
+        var displayName = request.DisplayName?.Trim();
+        if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 150)
+        {
+            return Result<UserResponse>.Failure(
+                new Error(
+                    "Identity.InvalidDisplayName",
+                    "Display name is required and must not exceed 150 characters."));
+        }
+
         var scopeError = await ValidateRequestedBranchAsync(request.BranchId);
         if (scopeError is not null)
             return Result<UserResponse>.Failure(scopeError);
@@ -54,7 +63,7 @@ public sealed class UserManagementService
         {
             UserName = request.UserName,
             Email = request.Email,
-            DisplayName = request.DisplayName,
+            DisplayName = displayName,
             BranchId = request.BranchId,
             IsActive = true,
             CreatedAtUtc = _clock.UtcNow,
@@ -87,6 +96,15 @@ public sealed class UserManagementService
     }
     public async Task<Result<UserResponse>> GetUserByIdAsync(Guid userId)
     {
+        var displayName = request.DisplayName?.Trim();
+        if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 150)
+        {
+            return Result<UserResponse>.Failure(
+                new Error(
+                    "Identity.InvalidDisplayName",
+                    "Display name is required and must not exceed 150 characters."));
+        }
+
         var user = await _userManager.FindByIdAsync(userId.ToString());
 
         if (user is null)
@@ -140,7 +158,7 @@ public sealed class UserManagementService
             ? await _identityTransaction.BeginAsync()
             : null;
 
-        user.DisplayName = request.DisplayName;
+        user.DisplayName = displayName;
         user.Email = request.Email;
         user.BranchId = request.BranchId;
         user.SecurityStamp = Guid.NewGuid().ToString("N");
