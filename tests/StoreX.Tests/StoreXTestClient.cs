@@ -11,7 +11,8 @@ namespace StoreX.Tests;
 
 public sealed record AuthenticatedTestClient(
     HttpClient Client,
-    string RefreshToken);
+    string RefreshToken,
+    Guid UserId);
 
 public static class StoreXTestClient
 {
@@ -98,6 +99,7 @@ public static class StoreXTestClient
 
         return new AuthenticatedTestClient(
             client,
-            login.Value.RefreshToken);
+            login.Value.RefreshToken,
+            user.Id);
     }
 }
