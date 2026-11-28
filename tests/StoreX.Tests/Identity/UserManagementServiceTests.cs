@@ -462,7 +462,11 @@ public class UserManagementServiceTests
     {
         var roleId = Guid.NewGuid();
         var permissionId = Guid.NewGuid();
+        var role = new ApplicationRole(IdentityRoles.Employee) { Id = roleId };
 
+        _roleManager
+            .Setup(x => x.FindByIdAsync(roleId.ToString()))
+            .ReturnsAsync(role);
         _permissionStore
             .Setup(x => x.GetRolePermissionAsync(roleId, permissionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((RolePermission?)null);
@@ -474,6 +478,35 @@ public class UserManagementServiceTests
 
         _permissionStore.Verify(x => x.RemoveFromRole(It.IsAny<RolePermission>()), Times.Never);
         _permissionStore.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RemovePermissionFromRoleAsync_WhenTargetRoleIsAdmin_ShouldFailWithoutRemoving()
+    {
+        var roleId = Guid.NewGuid();
+        var permissionId = Guid.NewGuid();
+        var adminRole = new ApplicationRole(IdentityRoles.Admin) { Id = roleId };
+
+        _roleManager
+            .Setup(x => x.FindByIdAsync(roleId.ToString()))
+            .ReturnsAsync(adminRole);
+
+        var result = await _service.RemovePermissionFromRoleAsync(roleId, permissionId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.CannotModifyAdminPermissions", result.Error.Code);
+        _permissionStore.Verify(
+            x => x.GetRolePermissionAsync(
+                roleId,
+                permissionId,
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+        _permissionStore.Verify(
+            x => x.RemoveFromRole(It.IsAny<RolePermission>()),
+            Times.Never);
+        _permissionStore.Verify(
+            x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]

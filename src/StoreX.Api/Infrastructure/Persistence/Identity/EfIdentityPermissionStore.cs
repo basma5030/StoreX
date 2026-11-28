@@ -47,6 +47,23 @@ public sealed class EfIdentityPermissionStore : IIdentityPermissionStore
         if (!isActiveUser)
             return false;
 
+        // Admin is a system-wide role: its permissions are implicit and cannot
+        // be lost when a role-permission row is changed or a new module is added.
+        var hasActiveAdminRole = await _dbContext.UserRoles
+            .Where(userRole => userRole.UserId == userId)
+            .Join(
+                _dbContext.Roles,
+                userRole => userRole.RoleId,
+                role => role.Id,
+                (userRole, role) => role)
+            .AnyAsync(
+                role => role.IsActive &&
+                        role.NormalizedName == IdentityRoles.Admin.ToUpperInvariant(),
+                cancellationToken);
+
+        if (hasActiveAdminRole)
+            return true;
+
         return await _dbContext.UserRoles
             .Where(userRole => userRole.UserId == userId)
             .Join(

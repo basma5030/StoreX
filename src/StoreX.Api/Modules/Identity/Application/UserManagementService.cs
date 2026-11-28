@@ -546,6 +546,25 @@ public sealed class UserManagementService
         Guid roleId,
         Guid permissionId)
     {
+        var role = await _roleManager.FindByIdAsync(roleId.ToString());
+
+        if (role is null)
+        {
+            return Result.Failure(
+                new Error("Identity.RoleNotFound", "Role was not found."));
+        }
+
+        if (string.Equals(
+                role.Name,
+                IdentityRoles.Admin,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return Result.Failure(
+                new Error(
+                    "Identity.CannotModifyAdminPermissions",
+                    "The Admin role always receives every system permission."));
+        }
+
         var rolePermission = await _permissionStore.GetRolePermissionAsync(
             roleId,
             permissionId);
