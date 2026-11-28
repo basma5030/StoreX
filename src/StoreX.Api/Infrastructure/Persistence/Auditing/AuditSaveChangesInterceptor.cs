@@ -168,19 +168,30 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 ?? throw new InvalidOperationException(
                     $"Entity '{entry.Metadata.ClrType.Name}' has no primary key and cannot be audited.");
 
-            var keyValues = primaryKey.Properties.ToDictionary(
-                property => property.Name,
-                property => entry.Property(property.Name).CurrentValue);
+            var keyProperties = primaryKey.Properties
+                .Select(property => entry.Property(property.Name))
+                .ToArray();
+
+            // SQL Server may assign temporary values to generated integer keys
+            // until the INSERT completes. Never persist those temporary values
+            // as if they were the entity's durable key.
+            var hasTemporaryKey = keyProperties.Any(property => property.IsTemporary);
+            var keyValues = hasTemporaryKey
+                ? null
+                : keyProperties.ToDictionary(
+                    property => property.Metadata.Name,
+                    property => property.CurrentValue);
 
             Guid? entityId = null;
             string? entityKey = null;
 
-            if (keyValues.Count == 1 &&
+            if (keyValues is not null &&
+                keyValues.Count == 1 &&
                 keyValues.Values.Single() is Guid singleGuid)
             {
                 entityId = singleGuid;
             }
-            else
+            else if (keyValues is not null)
             {
                 entityKey = JsonSerializer.Serialize(keyValues);
             }
