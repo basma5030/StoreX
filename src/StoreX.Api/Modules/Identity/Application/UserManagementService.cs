@@ -205,10 +205,6 @@ public sealed class UserManagementService
         if (accessError is not null)
             return Result.Failure(accessError);
 
-        accessError = await ValidateTargetUserAccessAsync(user);
-        if (accessError is not null)
-            return Result.Failure(accessError);
-
         if (await IsLastActiveAdminAsync(user))
         {
             return Result.Failure(
@@ -315,6 +311,10 @@ public sealed class UserManagementService
             return Result.Failure(
                 new Error("Identity.UserNotFound", "User was not found."));
         }
+
+        accessError = await ValidateTargetUserAccessAsync(user);
+        if (accessError is not null)
+            return Result.Failure(accessError);
 
         if (await IsLastActiveAdminAsync(user))
         {
@@ -544,6 +544,10 @@ public sealed class UserManagementService
                 return Result.Failure(
                     new Error("Identity.UserNotFound", "User was not found."));
             }
+
+            accessError = await ValidateTargetUserAccessAsync(user);
+            if (accessError is not null)
+                return Result.Failure(accessError);
 
             if (!user.IsActive ||
                 !await _userManager.IsInRoleAsync(user, IdentityRoles.Admin))
