@@ -1,4 +1,3 @@
-using StoreX.Api.Modules.Identity.Application;
 using StoreX.Api.Modules.Organization.Application;
 using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Modules.Organization.Domain;
@@ -17,27 +16,27 @@ public static class BranchEndpoints
 
         group.MapPost("", CreateAsync)
             .RequireAuthorization(
-                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesCreate));
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesCreate));
 
         group.MapGet("", GetAllAsync)
             .RequireAuthorization(
-                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesRead));
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesRead));
 
         group.MapGet("/{id:guid}", GetByIdAsync)
             .RequireAuthorization(
-                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesRead));
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesRead));
 
         group.MapPut("/{id:guid}", UpdateAsync)
             .RequireAuthorization(
-                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesUpdate));
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesUpdate));
 
         group.MapPatch("/{id:guid}/status", ChangeStatusAsync)
             .RequireAuthorization(
-                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesUpdate));
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesUpdate));
 
         group.MapDelete("/{id:guid}", DeleteAsync)
             .RequireAuthorization(
-                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesArchive));
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesArchive));
 
         return app;
     }
