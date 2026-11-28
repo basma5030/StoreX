@@ -63,19 +63,6 @@ public sealed class EfIdentityPermissionStore : IIdentityPermissionStore
         if (user is null)
             return false;
 
-        // Revalidate branch state on every authorized request so an existing
-        // access token cannot keep operating on a deactivated/archived branch.
-        if (user.BranchId.HasValue)
-        {
-            var hasActiveBranch = await _dbContext.Branches
-                .AnyAsync(
-                    branch => branch.Id == user.BranchId.Value && branch.IsActive,
-                    cancellationToken);
-
-            if (!hasActiveBranch)
-                return false;
-        }
-
         // The module registry is the source of truth. A stale database row
         // must never authorize a permission removed from its module definition.
         var registeredCodes = GetRegisteredPermissionCodes();
@@ -106,6 +93,18 @@ public sealed class EfIdentityPermissionStore : IIdentityPermissionStore
 
         if (hasActiveAdminRole)
             return true;
+
+        // Branch state limits ordinary branch-scoped users, never system admins.
+        if (user.BranchId.HasValue)
+        {
+            var hasActiveBranch = await _dbContext.Branches
+                .AnyAsync(
+                    branch => branch.Id == user.BranchId.Value && branch.IsActive,
+                    cancellationToken);
+
+            if (!hasActiveBranch)
+                return false;
+        }
 
         return await _dbContext.UserRoles
             .Where(userRole => userRole.UserId == userId)
