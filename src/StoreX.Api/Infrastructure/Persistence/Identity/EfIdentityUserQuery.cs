@@ -16,11 +16,17 @@ public sealed class EfIdentityUserQuery : IIdentityUserQuery
     }
 
     public async Task<IReadOnlyList<UserResponse>> GetAllActiveAsync(
+        Guid? branchId,
         CancellationToken cancellationToken = default)
     {
-        return await _dbContext.Users
+        var users = _dbContext.Users
             .AsNoTracking()
-            .Where(user => !user.IsDeleted)
+            .Where(user => !user.IsDeleted);
+
+        if (branchId.HasValue)
+            users = users.Where(user => user.BranchId == branchId.Value);
+
+        return await users
             .OrderBy(user => user.DisplayName)
             .Select(user => new UserResponse(
                 user.Id,
