@@ -36,16 +36,20 @@ builder.Services
     .AddEntityFrameworkStores<StoreXDbContext>()
     .AddDefaultTokenProviders();
 
-// Register JWT Authentication
-var jwtSettings = builder.Configuration.GetSection("Jwt");
-
-var secretKey = jwtSettings["SecretKey"]
-    ?? throw new InvalidOperationException("JWT SecretKey is missing.");
-
+// Register JWT Authentication. Resolve configuration through options so
+// the final host configuration (including test and environment providers) is used.
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+    .AddJwtBearer();
+
+builder.Services
+    .AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<IConfiguration>((options, configuration) =>
     {
+        var jwtSettings = configuration.GetSection("Jwt");
+        var secretKey = jwtSettings["SecretKey"]
+            ?? throw new InvalidOperationException("JWT SecretKey is missing.");
+
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
