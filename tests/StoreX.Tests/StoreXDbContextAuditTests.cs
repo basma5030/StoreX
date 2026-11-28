@@ -329,6 +329,69 @@ public class StoreXDbContextAuditTests
         Assert.DoesNotContain("TokenHash", refreshTokenAudit.NewValues ?? string.Empty);
     }
 
+    [Fact]
+    public void SaveChanges_WhenAddingEntityWithDatabaseGeneratedIntegerKey_ShouldAuditFinalKey()
+    {
+        var userId = Guid.NewGuid();
+        var clock = new TestClock(
+            new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc));
+        var currentUser = new TestCurrentUser(userId);
+        var interceptor = new AuditSaveChangesInterceptor(clock, currentUser);
+        var options = new DbContextOptionsBuilder<GeneratedKeyTestDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .AddInterceptors(interceptor)
+            .Options;
+
+        using var context = new GeneratedKeyTestDbContext(options);
+        var entity = new GeneratedKeyEntity { Name = "Generated identity key" };
+
+        context.Entities.Add(entity);
+        context.SaveChanges();
+
+        Assert.True(entity.Id > 0);
+
+        var auditLog = Assert.Single(context.AuditLogs);
+        Assert.Equal(nameof(GeneratedKeyEntity), auditLog.EntityName);
+        Assert.Null(auditLog.EntityId);
+        Assert.NotNull(auditLog.EntityKey);
+
+        using var keyDocument = System.Text.Json.JsonDocument.Parse(auditLog.EntityKey);
+        Assert.Equal(
+            entity.Id,
+            keyDocument.RootElement.GetProperty(nameof(GeneratedKeyEntity.Id)).GetInt32());
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_WhenAddingEntityWithDatabaseGeneratedIntegerKey_ShouldAuditFinalKey()
+    {
+        var userId = Guid.NewGuid();
+        var clock = new TestClock(
+            new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc));
+        var currentUser = new TestCurrentUser(userId);
+        var interceptor = new AuditSaveChangesInterceptor(clock, currentUser);
+        var options = new DbContextOptionsBuilder<GeneratedKeyTestDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .AddInterceptors(interceptor)
+            .Options;
+
+        await using var context = new GeneratedKeyTestDbContext(options);
+        var entity = new GeneratedKeyEntity { Name = "Async generated identity key" };
+
+        context.Entities.Add(entity);
+        await context.SaveChangesAsync();
+
+        Assert.True(entity.Id > 0);
+
+        var auditLog = Assert.Single(context.AuditLogs);
+        Assert.Equal(nameof(GeneratedKeyEntity), auditLog.EntityName);
+        Assert.NotNull(auditLog.EntityKey);
+
+        using var keyDocument = System.Text.Json.JsonDocument.Parse(auditLog.EntityKey);
+        Assert.Equal(
+            entity.Id,
+            keyDocument.RootElement.GetProperty(nameof(GeneratedKeyEntity.Id)).GetInt32());
+    }
+
     private static StoreXDbContext CreateContext(
         TestClock clock,
         TestCurrentUser currentUser)
@@ -343,6 +406,34 @@ public class StoreXDbContextAuditTests
             .Options;
 
         return new StoreXDbContext(options);
+    }
+
+    private sealed class GeneratedKeyEntity
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+    private sealed class GeneratedKeyTestDbContext : DbContext
+    {
+        public GeneratedKeyTestDbContext(DbContextOptions<GeneratedKeyTestDbContext> options)
+            : base(options)
+        {
+        }
+
+        public DbSet<GeneratedKeyEntity> Entities => Set<GeneratedKeyEntity>();
+        public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.ApplyConfiguration(new AuditLogConfiguration());
+            modelBuilder.Entity<GeneratedKeyEntity>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+                entity.Property(x => x.Id).ValueGeneratedOnAdd();
+                entity.Property(x => x.Name).HasMaxLength(200);
+            });
+        }
     }
 
     private sealed class TestClock : IClock
