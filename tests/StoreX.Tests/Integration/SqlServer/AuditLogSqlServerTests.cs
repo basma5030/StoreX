@@ -24,9 +24,10 @@ public sealed class AuditLogSqlServerTests
 
         try
         {
+            var marker = $"SQL Server generated identity key {Guid.NewGuid():N}";
             var entity = new GeneratedKeyTestEntity
             {
-                Name = "SQL Server generated identity key"
+                Name = marker
             };
 
             context.Entities.Add(entity);
@@ -36,7 +37,7 @@ public sealed class AuditLogSqlServerTests
 
             var auditLog = await context.AuditLogs
                 .SingleAsync(x => x.EntityName == nameof(GeneratedKeyTestEntity) &&
-                                   x.NewValues!.Contains("SQL Server generated identity key"));
+                                   x.NewValues!.Contains(marker));
 
             Assert.Null(auditLog.EntityId);
             Assert.NotNull(auditLog.EntityKey);
@@ -64,9 +65,10 @@ public sealed class AuditLogSqlServerTests
 
         try
         {
+            var marker = $"SQL Server async generated identity key {Guid.NewGuid():N}";
             var entity = new GeneratedKeyTestEntity
             {
-                Name = "SQL Server async generated identity key"
+                Name = marker
             };
 
             context.Entities.Add(entity);
@@ -76,7 +78,7 @@ public sealed class AuditLogSqlServerTests
 
             var auditLog = await context.AuditLogs
                 .SingleAsync(x => x.EntityName == nameof(GeneratedKeyTestEntity) &&
-                                   x.NewValues!.Contains("SQL Server async generated identity key"));
+                                   x.NewValues!.Contains(marker));
 
             Assert.Null(auditLog.EntityId);
             Assert.NotNull(auditLog.EntityKey);
