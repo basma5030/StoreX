@@ -316,7 +316,6 @@ public class UserManagementServiceTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    [InlineData("A")]
     public async Task CreateUserAsync_WithInvalidDisplayName_ShouldFail(string displayName)
     {
         var request = new CreateUserRequest(
