@@ -371,6 +371,7 @@ public class UserManagementServiceTests
 
         _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
         _userManager.Setup(x => x.IsInRoleAsync(user, IdentityRoles.Admin)).ReturnsAsync(true);
+        _userManager.Setup(x => x.GetRolesAsync(user)).ReturnsAsync(new List<string> { IdentityRoles.Admin });
         _userManager.Setup(x => x.GetUsersInRoleAsync(IdentityRoles.Admin)).ReturnsAsync((IList<ApplicationUser>)new List<ApplicationUser> { user });
 
         var result = await _service.RemoveRoleAsync(userId, IdentityRoles.Admin);
