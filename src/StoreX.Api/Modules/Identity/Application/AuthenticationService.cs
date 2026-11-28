@@ -275,7 +275,10 @@ public sealed class AuthenticationService
     {
         var tokenHash = HashRefreshToken(request.RefreshToken);
 
-        var storedToken = await _refreshTokenStore.FindByHashAsync(tokenHash);
+        await using var transaction = await _identityTransaction.BeginAsync(
+            IsolationLevel.Serializable);
+
+        var storedToken = await _refreshTokenStore.FindByHashForUpdateAsync(tokenHash);
 
         if (storedToken is null ||
             storedToken.RevokedAtUtc.HasValue ||
@@ -288,6 +291,7 @@ public sealed class AuthenticationService
         storedToken.RevokedAtUtc = _clock.UtcNow;
 
         await _refreshTokenStore.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Result.Success();
     }
