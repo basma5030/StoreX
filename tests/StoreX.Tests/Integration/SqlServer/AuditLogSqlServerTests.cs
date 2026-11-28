@@ -108,7 +108,7 @@ public sealed class AuditLogSqlServerTests
 
             await context.Database.ExecuteSqlRawAsync(
                 $"""
-                 ALTER TABLE [audit].[AuditLogs]
+                 ALTER TABLE [audit].[AuditLogs] WITH NOCHECK
                  ADD CONSTRAINT [{constraintName}]
                  CHECK ([EntityName] <> '{nameof(GeneratedKeyTestEntity)}');
                  """);
