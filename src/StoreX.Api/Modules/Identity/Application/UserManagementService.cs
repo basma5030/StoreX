@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using System.Net.Mail;
 using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Shared;
@@ -42,6 +43,41 @@ public sealed class UserManagementService
     public async Task<Result<UserResponse>> CreateUserAsync(
     CreateUserRequest request)
     {
+        if (request is null)
+        {
+            return Result<UserResponse>.Failure(
+                new Error("Identity.InvalidUserRequest", "A user request is required."));
+        }
+
+        var userName = request.UserName?.Trim();
+        var email = request.Email?.Trim();
+        var password = request.Password;
+        if (string.IsNullOrWhiteSpace(userName) || userName.Length > 256 ||
+            string.IsNullOrWhiteSpace(email) ||
+            !MailAddress.TryCreate(email, out var parsedEmail) ||
+            !string.Equals(parsedEmail.Address, email, StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(password))
+        {
+            return Result<UserResponse>.Failure(
+                new Error("Identity.InvalidUserDetails",
+                    "A valid username, email address, and password are required."));
+        }
+
+        if (request is null)
+        {
+            return Result<UserResponse>.Failure(
+                new Error("Identity.InvalidUserRequest", "A user request is required."));
+        }
+
+        var email = request.Email?.Trim();
+        if (string.IsNullOrWhiteSpace(email) ||
+            !MailAddress.TryCreate(email, out var parsedEmail) ||
+            !string.Equals(parsedEmail.Address, email, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<UserResponse>.Failure(
+                new Error("Identity.InvalidEmail", "A valid email address is required."));
+        }
+
         var displayName = request.DisplayName?.Trim();
         if (string.IsNullOrWhiteSpace(displayName) || displayName.Length > 150)
         {
@@ -61,8 +97,8 @@ public sealed class UserManagementService
 
         var user = new ApplicationUser
         {
-            UserName = request.UserName,
-            Email = request.Email,
+            UserName = userName,
+            Email = email,
             DisplayName = displayName,
             BranchId = request.BranchId,
             IsActive = true,
@@ -72,7 +108,7 @@ public sealed class UserManagementService
 
         var result = await _userManager.CreateAsync(
             user,
-            request.Password);
+            password);
 
         if (!result.Succeeded)
         {
@@ -159,7 +195,7 @@ public sealed class UserManagementService
             : null;
 
         user.DisplayName = displayName;
-        user.Email = request.Email;
+        user.Email = email;
         user.BranchId = request.BranchId;
         user.SecurityStamp = Guid.NewGuid().ToString("N");
         user.UpdatedAtUtc = _clock.UtcNow;
