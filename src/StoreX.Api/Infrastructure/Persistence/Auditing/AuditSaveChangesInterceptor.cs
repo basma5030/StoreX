@@ -90,10 +90,14 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
         try
         {
-            if (context.Database.IsRelational() &&
-                context.Database.CurrentTransaction is null)
+            if (context.Database.IsRelational())
             {
-                batch.Transaction = context.Database.BeginTransaction();
+                batch.Transaction = context.Database.CurrentTransaction;
+                if (batch.Transaction is null)
+                {
+                    batch.Transaction = context.Database.BeginTransaction();
+                    batch.OwnsTransaction = true;
+                }
             }
 
             CaptureAuditEntries(context, entries, batch);
@@ -123,11 +127,15 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
         try
         {
-            if (context.Database.IsRelational() &&
-                context.Database.CurrentTransaction is null)
+            if (context.Database.IsRelational())
             {
-                batch.Transaction = await context.Database.BeginTransactionAsync(
-                    cancellationToken);
+                batch.Transaction = context.Database.CurrentTransaction;
+                if (batch.Transaction is null)
+                {
+                    batch.Transaction = await context.Database.BeginTransactionAsync(
+                        cancellationToken);
+                    batch.OwnsTransaction = true;
+                }
             }
 
             CaptureAuditEntries(context, entries, batch);
@@ -282,7 +290,8 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             if (batch.Entries.Count > 0)
                 context.SaveChanges();
 
-            batch.Transaction?.Commit();
+            if (batch.OwnsTransaction)
+                batch.Transaction?.Commit();
             RemovePendingBatch(context, batch);
         }
         catch
@@ -311,7 +320,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             if (batch.Entries.Count > 0)
                 await context.SaveChangesAsync(cancellationToken);
 
-            if (batch.Transaction is not null)
+            if (batch.OwnsTransaction && batch.Transaction is not null)
                 await batch.Transaction.CommitAsync(cancellationToken);
 
             await RemovePendingBatchAsync(context, batch);
@@ -418,7 +427,8 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
     private void RemovePendingBatch(DbContext context, PendingAuditBatch batch)
     {
         _pendingBatches.Remove(context);
-        batch.Transaction?.Dispose();
+        if (batch.OwnsTransaction)
+            batch.Transaction?.Dispose();
     }
 
     private async Task RemovePendingBatchAsync(
@@ -426,7 +436,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         PendingAuditBatch batch)
     {
         _pendingBatches.Remove(context);
-        if (batch.Transaction is not null)
+        if (batch.OwnsTransaction && batch.Transaction is not null)
             await batch.Transaction.DisposeAsync();
     }
 
@@ -459,6 +469,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
     {
         public List<PendingAuditEntry> Entries { get; } = [];
         public IDbContextTransaction? Transaction { get; set; }
+        public bool OwnsTransaction { get; set; }
         public bool IsPersistingAuditLogs { get; set; }
     }
 
