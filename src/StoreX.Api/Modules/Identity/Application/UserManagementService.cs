@@ -166,28 +166,23 @@ public sealed class UserManagementService
                 new Error("Identity.UserNotFound", "User was not found."));
         }
 
-        if (user.IsActive)
+        await using var transaction = await _identityTransaction.BeginAsync(
+            System.Data.IsolationLevel.Serializable);
+
+        user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
         {
-            var roles = await _userManager.GetRolesAsync(user);
-
-            if (roles.Contains(IdentityRoles.Admin))
-            {
-                var admins = await _userManager.GetUsersInRoleAsync(
-                    IdentityRoles.Admin);
-
-                var activeAdminsCount = admins.Count(admin => admin.IsActive);
-
-                if (activeAdminsCount <= 1)
-                {
-                    return Result.Failure(
-                        new Error(
-                            "Identity.CannotDeactivateLastAdmin",
-                            "Cannot deactivate the last active administrator."));
-                }
-            }
+            return Result.Failure(
+                new Error("Identity.UserNotFound", "User was not found."));
         }
 
-        await using var transaction = await _identityTransaction.BeginAsync();
+        if (await IsLastActiveAdminAsync(user))
+        {
+            return Result.Failure(
+                new Error(
+                    "Identity.CannotDeactivateLastAdmin",
+                    "Cannot deactivate the last active administrator."));
+        }
 
         user.IsActive = false;
         user.UpdatedAtUtc = _clock.UtcNow;
@@ -262,25 +257,23 @@ public sealed class UserManagementService
                 new Error("Identity.UserNotFound", "User was not found."));
         }
 
-        var roles = await _userManager.GetRolesAsync(user);
+        await using var transaction = await _identityTransaction.BeginAsync(
+            System.Data.IsolationLevel.Serializable);
 
-        if (user.IsActive && roles.Contains(IdentityRoles.Admin))
+        user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
         {
-            var admins = await _userManager.GetUsersInRoleAsync(
-                IdentityRoles.Admin);
-
-            var activeAdminsCount = admins.Count(admin => admin.IsActive);
-
-            if (activeAdminsCount <= 1)
-            {
-                return Result.Failure(
-                    new Error(
-                        "Identity.CannotArchiveLastAdmin",
-                        "Cannot archive the last active administrator."));
-            }
+            return Result.Failure(
+                new Error("Identity.UserNotFound", "User was not found."));
         }
 
-        await using var transaction = await _identityTransaction.BeginAsync();
+        if (await IsLastActiveAdminAsync(user))
+        {
+            return Result.Failure(
+                new Error(
+                    "Identity.CannotArchiveLastAdmin",
+                    "Cannot archive the last active administrator."));
+        }
 
         user.IsActive = false;
         user.IsDeleted = true;
@@ -436,24 +429,48 @@ public sealed class UserManagementService
                 new Error("Identity.InvalidRole", "Invalid role name."));
         }
         if (!await _userManager.IsInRoleAsync(user, roleName))
-        {
             return Result.Success();
-        }
 
         if (roleName == IdentityRoles.Admin && user.IsActive)
         {
-            var admins = await _userManager.GetUsersInRoleAsync(
-                IdentityRoles.Admin);
+            await using var transaction = await _identityTransaction.BeginAsync(
+                System.Data.IsolationLevel.Serializable);
 
-            var activeAdminsCount = admins.Count(admin => admin.IsActive);
+            user = await _userManager.FindByIdAsync(userId.ToString());
+            if (user is null)
+            {
+                return Result.Failure(
+                    new Error("Identity.UserNotFound", "User was not found."));
+            }
 
-            if (activeAdminsCount <= 1)
+            if (!user.IsActive ||
+                !await _userManager.IsInRoleAsync(user, IdentityRoles.Admin))
+            {
+                return Result.Success();
+            }
+
+            if (await IsLastActiveAdminAsync(user))
             {
                 return Result.Failure(
                     new Error(
                         "Identity.CannotRemoveLastAdmin",
                         "Cannot remove the Admin role from the last active administrator."));
             }
+
+            var adminRemoval = await _userManager.RemoveFromRoleAsync(
+                user,
+                IdentityRoles.Admin);
+
+            if (!adminRemoval.Succeeded)
+            {
+                return Result.Failure(
+                    new Error(
+                        "Identity.RoleRemovalFailed",
+                        string.Join(", ", adminRemoval.Errors.Select(error => error.Description))));
+            }
+
+            await transaction.CommitAsync();
+            return Result.Success();
         }
 
         var result = await _userManager.RemoveFromRoleAsync(user, roleName);
@@ -546,6 +563,19 @@ public sealed class UserManagementService
         Guid roleId)
     {
         return await _permissionStore.GetByRoleIdAsync(roleId);
+    }
+
+    private async Task<bool> IsLastActiveAdminAsync(ApplicationUser user)
+    {
+        if (!user.IsActive)
+            return false;
+
+        var roles = await _userManager.GetRolesAsync(user);
+        if (!roles.Contains(IdentityRoles.Admin))
+            return false;
+
+        var admins = await _userManager.GetUsersInRoleAsync(IdentityRoles.Admin);
+        return admins.Count(admin => admin.IsActive) <= 1;
     }
 
     private async Task<Error?> ValidateBranchAsync(Guid? branchId)

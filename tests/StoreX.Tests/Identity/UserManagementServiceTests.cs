@@ -66,7 +66,7 @@ public class UserManagementServiceTests
 
         _identityTransaction
             .Setup(x => x.BeginAsync(
-                System.Data.IsolationLevel.ReadCommitted,
+                It.IsAny<System.Data.IsolationLevel>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(_transactionScope.Object);
         _permissionStore = new Mock<IIdentityPermissionStore>();
@@ -398,6 +398,14 @@ public class UserManagementServiceTests
 
         Assert.True(result.IsSuccess);
         _userManager.Verify(x => x.RemoveFromRoleAsync(user, IdentityRoles.Admin), Times.Once);
+        _identityTransaction.Verify(
+            x => x.BeginAsync(
+                System.Data.IsolationLevel.Serializable,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        _transactionScope.Verify(
+            x => x.CommitAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
@@ -502,8 +510,11 @@ public class UserManagementServiceTests
 
         _identityTransaction.Verify(
             x => x.BeginAsync(
-                It.IsAny<System.Data.IsolationLevel>(),
+                System.Data.IsolationLevel.Serializable,
                 It.IsAny<CancellationToken>()),
+            Times.Once);
+        _transactionScope.Verify(
+            x => x.CommitAsync(It.IsAny<CancellationToken>()),
             Times.Never);
         _userManager.Verify(
             x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
@@ -562,7 +573,7 @@ public class UserManagementServiceTests
         Assert.False(user.IsActive);
         _identityTransaction.Verify(
             x => x.BeginAsync(
-                System.Data.IsolationLevel.ReadCommitted,
+                System.Data.IsolationLevel.Serializable,
                 It.IsAny<CancellationToken>()),
             Times.Once);
         _transactionScope.Verify(
@@ -818,8 +829,11 @@ public class UserManagementServiceTests
 
         _identityTransaction.Verify(
             x => x.BeginAsync(
-                It.IsAny<System.Data.IsolationLevel>(),
+                System.Data.IsolationLevel.Serializable,
                 It.IsAny<CancellationToken>()),
+            Times.Once);
+        _transactionScope.Verify(
+            x => x.CommitAsync(It.IsAny<CancellationToken>()),
             Times.Never);
 
         _userManager.Verify(
