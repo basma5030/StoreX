@@ -69,6 +69,11 @@ public class UserManagementServiceTests
                 It.IsAny<System.Data.IsolationLevel>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(_transactionScope.Object);
+        _identityTransaction
+            .Setup(x => x.AcquireApplicationLockAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
         _permissionStore = new Mock<IIdentityPermissionStore>();
         _userQuery = new Mock<IIdentityUserQuery>();
 

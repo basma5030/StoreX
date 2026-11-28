@@ -7,4 +7,8 @@ public interface IIdentityTransaction
     Task<IIdentityTransactionScope> BeginAsync(
         IsolationLevel isolationLevel = IsolationLevel.ReadCommitted,
         CancellationToken cancellationToken = default);
+
+    Task AcquireApplicationLockAsync(
+        string resource,
+        CancellationToken cancellationToken = default);
 }

@@ -159,6 +159,8 @@ public sealed class UserManagementService
 
         await using var transaction = await _identityTransaction.BeginAsync(
             System.Data.IsolationLevel.Serializable);
+        await _identityTransaction.AcquireApplicationLockAsync(
+            "StoreX:LastActiveAdmin");
 
         user = await _userManager.FindByIdAsync(userId.ToString());
         if (user is null)
@@ -254,6 +256,8 @@ public sealed class UserManagementService
 
         await using var transaction = await _identityTransaction.BeginAsync(
             System.Data.IsolationLevel.Serializable);
+        await _identityTransaction.AcquireApplicationLockAsync(
+            "StoreX:LastActiveAdmin");
 
         user = await _userManager.FindByIdAsync(userId.ToString());
         if (user is null)
@@ -434,6 +438,8 @@ public sealed class UserManagementService
         {
             await using var transaction = await _identityTransaction.BeginAsync(
                 System.Data.IsolationLevel.Serializable);
+        await _identityTransaction.AcquireApplicationLockAsync(
+            "StoreX:LastActiveAdmin");
 
             user = await _userManager.FindByIdAsync(userId.ToString());
             if (user is null)

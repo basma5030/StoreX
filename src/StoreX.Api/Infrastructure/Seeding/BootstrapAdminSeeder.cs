@@ -51,6 +51,9 @@ public sealed class BootstrapAdminSeeder : IStoreXSeeder
         await using var transaction = await _identityTransaction.BeginAsync(
             System.Data.IsolationLevel.Serializable,
             cancellationToken);
+        await _identityTransaction.AcquireApplicationLockAsync(
+            "StoreX:BootstrapAdmin",
+            cancellationToken);
 
         var hasAnyUser = await _userManager.Users
             .IgnoreQueryFilters()

@@ -34,6 +34,9 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
         await using var transaction = await _identityTransaction.BeginAsync(
             IsolationLevel.Serializable,
             cancellationToken);
+        await _identityTransaction.AcquireApplicationLockAsync(
+            "StoreX:IdentityPermissions",
+            cancellationToken);
 
         foreach (var permissionDefinition in _permissionRegistry.GetAllPermissions())
         {

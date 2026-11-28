@@ -26,6 +26,27 @@ public sealed class EfIdentityTransaction : IIdentityTransaction
         return new EfIdentityTransactionScope(transaction);
     }
 
+    public async Task AcquireApplicationLockAsync(
+        string resource,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(resource);
+
+        if (!_dbContext.Database.IsSqlServer())
+            return;
+
+        await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $@"DECLARE @lockResult int;
+EXEC @lockResult = sp_getapplock
+    @Resource = {resource},
+    @LockMode = N'Exclusive',
+    @LockOwner = N'Transaction',
+    @LockTimeout = 15000;
+IF @lockResult < 0
+    THROW 51000, 'Failed to acquire the StoreX application lock.', 1;",
+            cancellationToken);
+    }
+
     private sealed class EfIdentityTransactionScope
         : IIdentityTransactionScope
     {
