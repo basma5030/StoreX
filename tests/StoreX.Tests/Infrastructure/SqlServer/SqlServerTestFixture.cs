@@ -19,6 +19,10 @@ public sealed class SqlServerTestFixture : IAsyncLifetime
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_connectionString);
 
+    public string ConnectionString => _connectionString
+        ?? throw new InvalidOperationException(
+            "SQL Server integration tests are not configured.");
+
     public AsyncServiceScope CreateScope()
     {
         return _serviceProvider?.CreateAsyncScope()
@@ -41,6 +45,27 @@ public sealed class SqlServerTestFixture : IAsyncLifetime
         {
             throw new InvalidOperationException(
                 $"SQL Server integration tests must use '{ExpectedDatabaseName}'.");
+        }
+
+        // The CI SQL Server service starts with only the system databases.
+        // Create the isolated test database before applying the migrations.
+        var masterConnectionStringBuilder =
+            new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(_connectionString)
+            {
+                InitialCatalog = "master"
+            };
+
+        await using (var masterConnection = new Microsoft.Data.SqlClient.SqlConnection(
+            masterConnectionStringBuilder.ConnectionString))
+        {
+            await masterConnection.OpenAsync();
+
+            await using var command = masterConnection.CreateCommand();
+            command.CommandText =
+                $"IF DB_ID(N'{ExpectedDatabaseName}') IS NULL " +
+                $"CREATE DATABASE [{ExpectedDatabaseName}];";
+
+            await command.ExecuteNonQueryAsync();
         }
 
         var services = new ServiceCollection();
@@ -73,7 +98,11 @@ public sealed class SqlServerTestFixture : IAsyncLifetime
         var expectedMigrations = new[]
         {
             "20261112165445_InitialCreate",
-            "20261112205810_AddAuditLogs"
+            "20261112205810_AddAuditLogs",
+            "20261121150214_AddIdentity",
+            "20261122123824_AddRefreshTokenReplacementRelation",
+            "20261128021609_AddAuditEntityKey",
+            "20261128162000_AddIdentityBranchForeignKeyAndRefreshTokenLookupIndex"
         };
 
         var missingMigrations = expectedMigrations
@@ -93,7 +122,3 @@ public sealed class SqlServerTestFixture : IAsyncLifetime
             await _serviceProvider.DisposeAsync();
     }
 }
-
-
-
-

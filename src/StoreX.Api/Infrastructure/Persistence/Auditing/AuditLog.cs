@@ -6,7 +6,9 @@ public sealed class AuditLog : Entity
 {
     public string EntityName { get; set; } = string.Empty;
 
-    public Guid EntityId { get; set; }
+    public Guid? EntityId { get; set; }
+
+    public string? EntityKey { get; set; }
 
     public string Action { get; set; } = string.Empty;
 

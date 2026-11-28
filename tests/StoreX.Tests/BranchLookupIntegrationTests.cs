@@ -27,7 +27,7 @@ public class BranchLookupIntegrationTests
     public async Task FindByIdAsync_WhenBranchExists_ShouldReturnBranchData()
     {
         using var factory = new StoreXApiFactory();
-        using var client = factory.CreateClient();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
 
         var branchId = await CreateBranchAsync(client, "BR-LOOKUP-01");
 
@@ -49,7 +49,7 @@ public class BranchLookupIntegrationTests
     public async Task FindByIdAsync_WhenBranchIsSoftDeleted_ShouldReturnNull()
     {
         using var factory = new StoreXApiFactory();
-        using var client = factory.CreateClient();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
 
         var branchId = await CreateBranchAsync(client, "BR-LOOKUP-02");
 
@@ -86,7 +86,7 @@ public class BranchLookupIntegrationTests
     public async Task FindByIdAsync_WhenBranchIsInactive_ShouldReturnBranchWithInactiveStatus()
     {
         using var factory = new StoreXApiFactory();
-        using var client = factory.CreateClient();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
 
         var branchId = await CreateBranchAsync(client, "BR-LOOKUP-03");
 

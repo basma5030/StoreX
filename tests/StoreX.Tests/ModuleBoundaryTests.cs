@@ -176,6 +176,50 @@ public class ModuleBoundaryTests
             string.Join(Environment.NewLine, violations.Distinct()));
     }
 
+    [Fact]
+    public void Organization_ShouldNotDependOnIdentityModule()
+    {
+        var modulesDirectory = GetModulesDirectory();
+        var organizationDirectory = Path.Combine(modulesDirectory, "Organization");
+        var violations = new List<string>();
+
+        foreach (var sourceFile in Directory.GetFiles(
+                     organizationDirectory,
+                     "*.cs",
+                     SearchOption.AllDirectories))
+        {
+            var syntaxTree = CSharpSyntaxTree.ParseText(
+                File.ReadAllText(sourceFile));
+            var root = syntaxTree.GetRoot();
+
+            foreach (var usingDirective in root.DescendantNodes()
+                         .OfType<UsingDirectiveSyntax>())
+            {
+                var namespaceName = usingDirective.Name?
+                    .ToString()
+                    .Replace("global::", string.Empty);
+
+                if (namespaceName is not null &&
+                    (namespaceName.Equals(
+                         "StoreX.Api.Modules.Identity",
+                         StringComparison.Ordinal) ||
+                     namespaceName.StartsWith(
+                         "StoreX.Api.Modules.Identity.",
+                         StringComparison.Ordinal)))
+                {
+                    violations.Add(
+                        $"{Path.GetRelativePath(organizationDirectory, sourceFile)} -> {namespaceName}");
+                }
+            }
+        }
+
+        Assert.True(
+            violations.Count == 0,
+            "Organization must not depend on Identity. Shared contracts belong in Shared:" +
+            Environment.NewLine +
+            string.Join(Environment.NewLine, violations));
+    }
+
     private static string GetModulesDirectory()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

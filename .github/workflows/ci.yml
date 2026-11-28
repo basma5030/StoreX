@@ -16,6 +16,24 @@ jobs:
     name: Build and Test
     runs-on: ubuntu-latest
 
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "StoreX_CI_Password_2026!"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'StoreX_CI_Password_2026!' -C -Q 'SELECT 1' -b -o /dev/null"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 30s
+
+    env:
+      STOREX_SQLSERVER_TEST_CONNECTION: "Server=localhost,1433;Database=StoreX_IntegrationTests;User Id=sa;Password=StoreX_CI_Password_2026!;TrustServerCertificate=True;Encrypt=False"
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
