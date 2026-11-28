@@ -79,7 +79,7 @@ public sealed class EfIdentityPermissionStore : IIdentityPermissionStore
         // The module registry is the source of truth. A stale database row
         // must never authorize a permission removed from its module definition.
         var registeredCodes = GetRegisteredPermissionCodes();
-        if (!registeredCodes.Contains(permissionCode, StringComparer.Ordinal))
+        if (!registeredCodes.Contains(permissionCode, StringComparer.OrdinalIgnoreCase))
             return false;
 
         var isRegisteredPermission = await _dbContext.Permissions
