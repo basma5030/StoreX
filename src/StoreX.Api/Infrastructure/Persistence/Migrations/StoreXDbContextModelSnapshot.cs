@@ -181,6 +181,45 @@ namespace StoreX.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("Items", "catalog");
                 });
 
+            modelBuilder.Entity("StoreX.Api.Modules.Catalog.Domain.Price", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("ValidFromUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ValidToUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.ToTable("Prices", "catalog");
+                });
+
             modelBuilder.Entity("StoreX.Api.Modules.Catalog.Domain.Unit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -303,6 +342,15 @@ namespace StoreX.Api.Infrastructure.Persistence.Migrations
                     b.HasOne("StoreX.Api.Modules.Catalog.Domain.Unit", null)
                         .WithMany()
                         .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StoreX.Api.Modules.Catalog.Domain.Price", b =>
+                {
+                    b.HasOne("StoreX.Api.Modules.Catalog.Domain.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

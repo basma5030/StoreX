@@ -24,6 +24,8 @@ public sealed class StoreXDbContext : DbContext
     public DbSet<Unit> Units => Set<Unit>();
 
     public DbSet<Item> Items => Set<Item>();
+
+    public DbSet<Price> Prices => Set<Price>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
