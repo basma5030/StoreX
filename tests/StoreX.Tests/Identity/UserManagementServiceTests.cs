@@ -139,6 +139,25 @@ public class UserManagementServiceTests
     }
 
     [Fact]
+    public async Task GetUserByIdAsync_ForAdmin_ShouldAllowDifferentBranch()
+    {
+        var targetId = Guid.NewGuid();
+        var target = new ApplicationUser
+        {
+            Id = targetId,
+            UserName = "remote-branch-user",
+            BranchId = Guid.NewGuid()
+        };
+        _userManager.Setup(x => x.FindByIdAsync(targetId.ToString()))
+            .ReturnsAsync(target);
+
+        var result = await _service.GetUserByIdAsync(targetId);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(targetId, result.Value.Id);
+    }
+
+    [Fact]
     public async Task GetUserByIdAsync_ForDifferentBranch_ShouldBeDenied()
     {
         var targetId = Guid.NewGuid();
