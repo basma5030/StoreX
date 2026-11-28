@@ -89,6 +89,7 @@ builder.Services.AddScoped<StoreXSeederRunner>();
 
 builder.Services.AddStoreXSeeder<OrganizationSeeder>();
 builder.Services.AddStoreXSeeder<IdentityPermissionSeeder>();
+builder.Services.AddStoreXSeeder<BootstrapAdminSeeder>();
 builder.Services.AddScoped<BranchService>();
 builder.Services.AddScoped<IBranchService>(
     serviceProvider => serviceProvider.GetRequiredService<BranchService>());
