@@ -15,6 +15,21 @@ public static class IdentityEndpoints
             [FromBody] LoginRequest request,
             AuthenticationService authenticationService) =>
         {
+            if (request is null ||
+                string.IsNullOrWhiteSpace(request.UserName) ||
+                string.IsNullOrWhiteSpace(request.Password))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["userName"] = string.IsNullOrWhiteSpace(request?.UserName)
+                        ? ["Username is required."]
+                        : [],
+                    ["password"] = string.IsNullOrWhiteSpace(request?.Password)
+                        ? ["Password is required."]
+                        : []
+                });
+            }
+
             var result = await authenticationService.LoginAsync(request);
 
             if (result.IsFailure)
@@ -31,6 +46,14 @@ public static class IdentityEndpoints
     [FromBody] RefreshTokenRequest request,
     AuthenticationService authenticationService) =>
         {
+            if (request is null || string.IsNullOrWhiteSpace(request.RefreshToken))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["refreshToken"] = ["Refresh token is required."]
+                });
+            }
+
             var result = await authenticationService.RefreshAsync(request);
 
             if (result.IsFailure)
@@ -46,6 +69,14 @@ public static class IdentityEndpoints
             [FromBody] RevokeTokenRequest request,
             AuthenticationService authenticationService) =>
         {
+            if (request is null || string.IsNullOrWhiteSpace(request.RefreshToken))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["refreshToken"] = ["Refresh token is required."]
+                });
+            }
+
             var result = await authenticationService.RevokeAsync(request);
 
             if (result.IsFailure)
