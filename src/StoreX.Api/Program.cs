@@ -37,6 +37,9 @@ builder.Services.AddScoped<IBranchLookup>(
 builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<ICategoryService>(
     serviceProvider => serviceProvider.GetRequiredService<CategoryService>());
+builder.Services.AddScoped<UnitService>();
+builder.Services.AddScoped<IUnitService>(
+    serviceProvider => serviceProvider.GetRequiredService<UnitService>());
 
 // Register application services
 builder.Services.AddOpenApi();
@@ -103,6 +106,7 @@ app.UseHttpsRedirection();
 app.MapHealthChecks("/health");
 app.MapBranchEndpoints();
 app.MapCategoryEndpoints();
+app.MapUnitEndpoints();
 app.Run();
 
 public partial class Program { }
