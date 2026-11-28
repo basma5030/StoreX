@@ -220,6 +220,67 @@ namespace StoreX.Api.Infrastructure.Persistence.Migrations
                     b.ToTable("Prices", "catalog");
                 });
 
+            modelBuilder.Entity("StoreX.Api.Modules.Catalog.Domain.PriceProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PriceProposals", "catalog");
+                });
+
+            modelBuilder.Entity("StoreX.Api.Modules.Catalog.Domain.PriceProposalLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsApproved")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PriceProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ProposedAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("PriceProposalId", "ItemId")
+                        .IsUnique();
+
+                    b.ToTable("PriceProposalLines", "catalog");
+                });
+
             modelBuilder.Entity("StoreX.Api.Modules.Catalog.Domain.Unit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -353,6 +414,26 @@ namespace StoreX.Api.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("StoreX.Api.Modules.Catalog.Domain.PriceProposalLine", b =>
+                {
+                    b.HasOne("StoreX.Api.Modules.Catalog.Domain.Item", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("StoreX.Api.Modules.Catalog.Domain.PriceProposal", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("PriceProposalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StoreX.Api.Modules.Catalog.Domain.PriceProposal", b =>
+                {
+                    b.Navigation("Lines");
                 });
 #pragma warning restore 612, 618
         }
