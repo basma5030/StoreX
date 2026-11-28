@@ -5,6 +5,7 @@ namespace StoreX.Api.Modules.Identity.Application.Abstractions;
 public interface IIdentityUserQuery
 {
     Task<IReadOnlyList<UserResponse>> GetAllActiveAsync(
+        Guid? branchId,
         CancellationToken cancellationToken = default);
 
     Task<ApplicationUser?> FindIncludingDeletedAsync(
