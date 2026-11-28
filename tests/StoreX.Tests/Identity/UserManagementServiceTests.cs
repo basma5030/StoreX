@@ -1573,4 +1573,100 @@ public class UserManagementServiceTests
             Times.Never);
     }
 
+
+    [Fact]
+    public async Task UpdateUserAsync_WhenBranchChanges_ShouldRevokeAllActiveRefreshTokens()
+    {
+        var userId = Guid.NewGuid();
+        var oldBranchId = Guid.NewGuid();
+        var newBranchId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "branch-change-user",
+            DisplayName = "Before",
+            Email = "before@storex.test",
+            BranchId = oldBranchId
+        };
+        var tokens = new List<RefreshToken>
+        {
+            new() { UserId = userId, TokenHash = "hash-1" },
+            new() { UserId = userId, TokenHash = "hash-2" }
+        };
+
+        _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        _branchLookup.Setup(x => x.FindByIdAsync(newBranchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BranchLookupResponse(newBranchId, "BR02", "New Branch", true));
+        _userManager.Setup(x => x.UpdateAsync(user)).ReturnsAsync(IdentityResult.Success);
+        _refreshTokenStore.Setup(x => x.GetUnrevokedByUserIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tokens);
+
+        var result = await _service.UpdateUserAsync(
+            userId,
+            new UpdateUserRequest("After", "after@storex.test", newBranchId));
+
+        Assert.True(result.IsSuccess);
+        Assert.All(tokens, token => Assert.NotNull(token.RevokedAtUtc));
+        _refreshTokenStore.Verify(
+            x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _transactionScope.Verify(x => x.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AssignRoleAsync_WhenRoleChanges_ShouldRevokeAllActiveRefreshTokens()
+    {
+        var userId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var user = new ApplicationUser { Id = userId, UserName = "role-user", BranchId = branchId };
+        var tokens = new List<RefreshToken>
+        {
+            new() { UserId = userId, TokenHash = "role-hash" }
+        };
+
+        _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        _roleManager.Setup(x => x.FindByNameAsync(IdentityRoles.Employee))
+            .ReturnsAsync(new ApplicationRole(IdentityRoles.Employee) { IsActive = true });
+        _userManager.Setup(x => x.IsInRoleAsync(user, IdentityRoles.Employee)).ReturnsAsync(false);
+        _branchLookup.Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BranchLookupResponse(branchId, "BR01", "Branch", true));
+        _userManager.Setup(x => x.AddToRoleAsync(user, IdentityRoles.Employee))
+            .ReturnsAsync(IdentityResult.Success);
+        _userManager.Setup(x => x.UpdateAsync(user)).ReturnsAsync(IdentityResult.Success);
+        _refreshTokenStore.Setup(x => x.GetUnrevokedByUserIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tokens);
+
+        var result = await _service.AssignRoleAsync(userId, IdentityRoles.Employee);
+
+        Assert.True(result.IsSuccess);
+        Assert.All(tokens, token => Assert.NotNull(token.RevokedAtUtc));
+        _refreshTokenStore.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _transactionScope.Verify(x => x.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RemoveRoleAsync_WhenRoleChanges_ShouldRevokeAllActiveRefreshTokens()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser { Id = userId, UserName = "role-user", IsActive = true };
+        var tokens = new List<RefreshToken>
+        {
+            new() { UserId = userId, TokenHash = "role-hash" }
+        };
+
+        _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        _userManager.Setup(x => x.IsInRoleAsync(user, IdentityRoles.Employee)).ReturnsAsync(true);
+        _userManager.Setup(x => x.RemoveFromRoleAsync(user, IdentityRoles.Employee))
+            .ReturnsAsync(IdentityResult.Success);
+        _userManager.Setup(x => x.UpdateAsync(user)).ReturnsAsync(IdentityResult.Success);
+        _refreshTokenStore.Setup(x => x.GetUnrevokedByUserIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tokens);
+
+        var result = await _service.RemoveRoleAsync(userId, IdentityRoles.Employee);
+
+        Assert.True(result.IsSuccess);
+        Assert.All(tokens, token => Assert.NotNull(token.RevokedAtUtc));
+        _refreshTokenStore.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _transactionScope.Verify(x => x.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
 }
