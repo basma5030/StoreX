@@ -11,8 +11,6 @@ using StoreX.Api.Infrastructure.Persistence;
 
 namespace StoreX.Api.Infrastructure.Persistence.Migrations
 {
-    [DbContext(typeof(StoreXDbContext))]
-    [Migration("20261128162000_AddIdentityBranchForeignKeyAndRefreshTokenLookupIndex")]
     partial class AddIdentityBranchForeignKeyAndRefreshTokenLookupIndex
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
