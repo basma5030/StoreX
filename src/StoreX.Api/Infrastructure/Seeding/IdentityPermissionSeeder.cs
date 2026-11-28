@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Identity;
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using StoreX.Api.Infrastructure.Persistence;
+using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Modules.Identity.Contracts;
 using StoreX.Api.Modules.Identity.Domain;
 
@@ -11,19 +13,28 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
     private readonly StoreXDbContext _dbContext;
     private readonly RoleManager<ApplicationRole> _roleManager;
     private readonly IPermissionRegistry _permissionRegistry;
+    private readonly IIdentityTransaction _identityTransaction;
 
     public IdentityPermissionSeeder(
         StoreXDbContext dbContext,
         RoleManager<ApplicationRole> roleManager,
-        IPermissionRegistry permissionRegistry)
+        IPermissionRegistry permissionRegistry,
+        IIdentityTransaction identityTransaction)
     {
         _dbContext = dbContext;
         _roleManager = roleManager;
         _permissionRegistry = permissionRegistry;
+        _identityTransaction = identityTransaction;
     }
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
+        // Make permission and role provisioning safe when multiple app instances
+        // start against the same database at the same time.
+        await using var transaction = await _identityTransaction.BeginAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
+
         foreach (var permissionDefinition in _permissionRegistry.GetAllPermissions())
         {
             var permission = await _dbContext.Set<Permission>()
@@ -83,5 +94,6 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }
