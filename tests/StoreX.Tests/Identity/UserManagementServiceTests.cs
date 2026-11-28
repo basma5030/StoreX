@@ -191,6 +191,78 @@ public class UserManagementServiceTests
     }
 
     [Fact]
+    public async Task BranchScopedUser_CannotMutateOrManageUsersFromAnotherBranch()
+    {
+        var callerId = _currentUser.Object.UserId!.Value;
+        var callerBranchId = Guid.NewGuid();
+        var otherBranchId = Guid.NewGuid();
+        var targetId = Guid.NewGuid();
+
+        var caller = new ApplicationUser
+        {
+            Id = callerId,
+            UserName = "branch-employee",
+            BranchId = callerBranchId,
+            IsActive = true
+        };
+        var target = new ApplicationUser
+        {
+            Id = targetId,
+            UserName = "other-branch-user",
+            DisplayName = "Original",
+            Email = "original@storex.test",
+            BranchId = otherBranchId,
+            IsActive = true
+        };
+
+        _currentUser.Setup(x => x.BranchId).Returns(callerBranchId);
+        _userManager.Setup(x => x.FindByIdAsync(callerId.ToString()))
+            .ReturnsAsync(caller);
+        _userManager.Setup(x => x.GetRolesAsync(caller))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+        _userManager.Setup(x => x.FindByIdAsync(targetId.ToString()))
+            .ReturnsAsync(target);
+        _userQuery.Setup(x => x.FindIncludingDeletedAsync(
+                targetId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(target);
+
+        var update = await _service.UpdateUserAsync(
+            targetId,
+            new UpdateUserRequest("Changed", "changed@storex.test", otherBranchId));
+        var deactivate = await _service.DeactivateUserAsync(targetId);
+        var activate = await _service.ActivateUserAsync(targetId);
+        var archive = await _service.ArchiveUserAsync(targetId);
+        var restore = await _service.RestoreUserAsync(targetId);
+        var assignRole = await _service.AssignRoleAsync(targetId, IdentityRoles.Employee);
+        var removeRole = await _service.RemoveRoleAsync(targetId, IdentityRoles.Employee);
+        var roles = await _service.GetUserRolesAsync(targetId);
+
+        Assert.All(
+            new[] { update.Error, deactivate.Error, activate.Error, archive.Error,
+                restore.Error, assignRole.Error, removeRole.Error },
+            error => Assert.Equal("Identity.BranchAccessDenied", error!.Code));
+        Assert.Empty(roles);
+        Assert.Equal("Original", target.DisplayName);
+        Assert.Equal("original@storex.test", target.Email);
+        Assert.True(target.IsActive);
+        Assert.False(target.IsDeleted);
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+        _userManager.Verify(
+            x => x.AddToRoleAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()),
+            Times.Never);
+        _userManager.Verify(
+            x => x.RemoveFromRoleAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()),
+            Times.Never);
+        _identityTransaction.Verify(
+            x => x.BeginAsync(
+                It.IsAny<System.Data.IsolationLevel>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task CreateUserAsync_WithActiveBranch_ShouldCreateUser()
     {
         var branchId = Guid.NewGuid();
