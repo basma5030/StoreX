@@ -45,6 +45,13 @@ public class AuthenticationServiceTests
             Mock.Of<IServiceProvider>(),
             NullLogger<UserManager<ApplicationUser>>.Instance);
 
+        _userManager
+            .Setup(x => x.GetLockoutEnabledAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync(true);
+        _userManager
+            .Setup(x => x.IsLockedOutAsync(It.IsAny<ApplicationUser>()))
+            .ReturnsAsync(false);
+
         var roleStore = new Mock<IRoleStore<ApplicationRole>>();
         _roleManager = new Mock<RoleManager<ApplicationRole>>(
             roleStore.Object,
