@@ -272,7 +272,7 @@ public class StoreXDbContextAuditTests
                 StringComparison.Ordinal));
 
         Assert.DoesNotContain(authenticatorSecret, tokenAudit.NewValues);
-        Assert.Contains("TestProvider", tokenAudit.NewValues);
+        Assert.Null(tokenAudit.NewValues);
     }
 
     private static StoreXDbContext CreateContext(
