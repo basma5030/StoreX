@@ -6,6 +6,7 @@ public interface IIdentityUserQuery
 {
     Task<IReadOnlyList<UserResponse>> GetAllActiveAsync(
         Guid? branchId,
+        bool includeAllBranches,
         CancellationToken cancellationToken = default);
 
     Task<ApplicationUser?> FindIncludingDeletedAsync(
