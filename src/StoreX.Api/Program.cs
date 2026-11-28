@@ -1,6 +1,8 @@
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -36,6 +38,29 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
 builder.Services.AddHttpContextAccessor();
+
+// Trust forwarded client addresses only from explicitly configured reverse proxies.
+// The framework's loopback defaults remain trusted for local development.
+builder.Services
+    .AddOptions<ForwardedHeadersOptions>()
+    .Configure<IConfiguration>((options, configuration) =>
+    {
+        options.ForwardedHeaders =
+            ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = 1;
+
+        foreach (var proxyAddress in
+                 configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
+        {
+            if (!IPAddress.TryParse(proxyAddress, out var proxyIp))
+            {
+                throw new InvalidOperationException(
+                    $"ReverseProxy:KnownProxies contains an invalid IP address: '{proxyAddress}'.");
+            }
+
+            options.KnownProxies.Add(proxyIp);
+        }
+    });
 // Register ASP.NET Core Identity
 builder.Services
     .AddIdentityCore<ApplicationUser>(options =>
@@ -135,6 +160,11 @@ builder.Services
                     return;
                 }
 
+                var currentRoles = (await userManager.GetRolesAsync(user)).ToArray();
+                var isSystemAdmin = currentRoles.Contains(
+                    IdentityRoles.Admin,
+                    StringComparer.OrdinalIgnoreCase);
+
                 var tokenBranchValue = principal!.FindFirst("BranchId")?.Value;
                 if (user.BranchId is null)
                 {
@@ -153,16 +183,19 @@ builder.Services
                         return;
                     }
 
-                    var branchLookup = services.GetRequiredService<IBranchLookup>();
-                    var branch = await branchLookup.FindByIdAsync(user.BranchId.Value);
-                    if (branch is not { IsActive: true })
+                    if (!isSystemAdmin)
                     {
-                        context.Fail("The user's assigned branch is inactive or archived.");
-                        return;
+                        var branchLookup = services.GetRequiredService<IBranchLookup>();
+                        var branch = await branchLookup.FindByIdAsync(user.BranchId.Value);
+                        if (branch is not { IsActive: true })
+                        {
+                            context.Fail("The user's assigned branch is inactive or archived.");
+                            return;
+                        }
                     }
                 }
 
-                var currentRoles = (await userManager.GetRolesAsync(user))
+                currentRoles = currentRoles
                     .OrderBy(role => role, StringComparer.Ordinal)
                     .ToArray();
                 var tokenRoles = principal.FindAll(ClaimTypes.Role)
@@ -251,6 +284,7 @@ builder.Services.AddDbContext<StoreXDbContext>(
     });
 
 // Limit login attempts per client IP in addition to per-account Identity lockout.
+// Forwarded headers are processed first, and only from trusted proxies.
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -273,6 +307,7 @@ builder.Services
 
 var app = builder.Build();
 app.UseExceptionHandler();
+app.UseForwardedHeaders();
 app.UseRateLimiter();
 
 // Initialize database before accepting requests.
