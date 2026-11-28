@@ -471,6 +471,102 @@ public class UserManagementServiceTests
         _userManager.Verify(x => x.RemoveFromRoleAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()), Times.Never);
     }
     [Fact]
+    public async Task DeactivateUserAsync_WhenTargetIsLastActiveAdmin_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "admin",
+            IsActive = true
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Admin });
+        _userManager
+            .Setup(x => x.GetUsersInRoleAsync(IdentityRoles.Admin))
+            .ReturnsAsync((IList<ApplicationUser>)new List<ApplicationUser> { user });
+
+        var result = await _service.DeactivateUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.CannotDeactivateLastAdmin", result.Error.Code);
+
+        _identityTransaction.Verify(
+            x => x.BeginAsync(
+                It.IsAny<System.Data.IsolationLevel>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task DeactivateUserAsync_WhenAnotherActiveAdminExists_ShouldSucceed()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "admin-one",
+            IsActive = true
+        };
+        var anotherAdmin = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = "admin-two",
+            IsActive = true
+        };
+        var tokens = new List<RefreshToken>
+        {
+            new() { UserId = userId, TokenHash = "token-1" }
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Admin });
+        _userManager
+            .Setup(x => x.GetUsersInRoleAsync(IdentityRoles.Admin))
+            .ReturnsAsync((IList<ApplicationUser>)new List<ApplicationUser>
+            {
+                user,
+                anotherAdmin
+            });
+        _userManager
+            .Setup(x => x.UpdateAsync(user))
+            .ReturnsAsync(IdentityResult.Success);
+        _refreshTokenStore
+            .Setup(x => x.GetUnrevokedByUserIdAsync(
+                userId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tokens);
+        _refreshTokenStore
+            .Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tokens.Count);
+
+        var result = await _service.DeactivateUserAsync(userId);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(user.IsActive);
+        _identityTransaction.Verify(
+            x => x.BeginAsync(
+                System.Data.IsolationLevel.ReadCommitted,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        _transactionScope.Verify(
+            x => x.CommitAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task DeactivateUserAsync_ShouldDeactivateUserAndRevokeTokens()
     {
         var userId = Guid.NewGuid();
