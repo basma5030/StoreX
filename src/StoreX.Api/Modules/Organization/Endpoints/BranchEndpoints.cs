@@ -1,3 +1,4 @@
+using StoreX.Api.Modules.Identity.Application;
 using StoreX.Api.Modules.Organization.Application;
 using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Modules.Organization.Domain;
@@ -11,14 +12,32 @@ public static class BranchEndpoints
         this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/branches")
-            .WithTags("Branches");
+            .WithTags("Branches")
+            .RequireAuthorization();
 
-        group.MapPost("", CreateAsync);
-        group.MapGet("", GetAllAsync);
-        group.MapGet("/{id:guid}", GetByIdAsync);
-        group.MapPut("/{id:guid}", UpdateAsync);
-        group.MapPatch("/{id:guid}/status", ChangeStatusAsync);
-        group.MapDelete("/{id:guid}", DeleteAsync);
+        group.MapPost("", CreateAsync)
+            .RequireAuthorization(
+                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesCreate));
+
+        group.MapGet("", GetAllAsync)
+            .RequireAuthorization(
+                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesRead));
+
+        group.MapGet("/{id:guid}", GetByIdAsync)
+            .RequireAuthorization(
+                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesRead));
+
+        group.MapPut("/{id:guid}", UpdateAsync)
+            .RequireAuthorization(
+                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesUpdate));
+
+        group.MapPatch("/{id:guid}/status", ChangeStatusAsync)
+            .RequireAuthorization(
+                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesUpdate));
+
+        group.MapDelete("/{id:guid}", DeleteAsync)
+            .RequireAuthorization(
+                IdentityAuthorization.HasPermission(OrganizationPermissions.BranchesArchive));
 
         return app;
     }

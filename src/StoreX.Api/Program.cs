@@ -88,6 +88,7 @@ builder.Services.AddSingleton<IClock, SystemClock>();
 
 // Register the central permission registry and each module's permission contribution.
 builder.Services.AddSingleton<IModulePermissions, IdentityModulePermissions>();
+builder.Services.AddSingleton<IModulePermissions, OrganizationModulePermissions>();
 builder.Services.AddSingleton<IPermissionRegistry, PermissionRegistry>();
 
 // Register Seed Infrastructure
