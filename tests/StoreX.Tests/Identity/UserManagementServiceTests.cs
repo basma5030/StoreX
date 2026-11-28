@@ -1239,4 +1239,69 @@ public class UserManagementServiceTests
             Times.Never);
     }
 
+
+    [Fact]
+    public async Task ActivateUserAsync_WhenEmployeeHasNoBranch_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "employee",
+            IsActive = false,
+            BranchId = null
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+
+        var result = await _service.ActivateUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchRequired", result.Error.Code);
+        Assert.False(user.IsActive);
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task RestoreUserAsync_WhenEmployeeBranchNoLongerExists_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "employee",
+            IsDeleted = true,
+            IsActive = false,
+            BranchId = branchId
+        };
+
+        _userQuery
+            .Setup(x => x.FindIncludingDeletedAsync(
+                userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+        _branchLookup
+            .Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((BranchLookupResponse?)null);
+
+        var result = await _service.RestoreUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchNotFound", result.Error.Code);
+        Assert.True(user.IsDeleted);
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
 }
