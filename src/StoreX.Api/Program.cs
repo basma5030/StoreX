@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using StoreX.Api.Infrastructure;
+using StoreX.Api.Infrastructure.Authorization;
 using StoreX.Api.Infrastructure.Exceptions;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Infrastructure.Persistence.Identity;
@@ -17,6 +18,7 @@ using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Modules.Identity.Contracts;
 using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Modules.Identity.Endpoints;
+using StoreX.Api.Modules.Identity.Seeding;
 using StoreX.Api.Modules.Organization.Application;
 using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Modules.Organization.Endpoints;
@@ -69,7 +71,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(IdentityAuthorization.AdminOnly, policy =>
         policy.RequireRole(IdentityRoles.Admin));
 
-   
+
 });
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 
@@ -83,6 +85,10 @@ builder.Services.AddScoped<AuthenticationService>();
 builder.Services.AddScoped<UserManagementService>();
 
 builder.Services.AddSingleton<IClock, SystemClock>();
+
+// Register the central permission registry and each module's permission contribution.
+builder.Services.AddSingleton<IModulePermissions, IdentityModulePermissions>();
+builder.Services.AddSingleton<IPermissionRegistry, PermissionRegistry>();
 
 // Register Seed Infrastructure
 builder.Services.AddScoped<StoreXSeederRunner>();

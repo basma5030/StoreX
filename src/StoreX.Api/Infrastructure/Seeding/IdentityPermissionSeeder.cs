@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using StoreX.Api.Infrastructure.Persistence;
+using StoreX.Api.Modules.Identity.Contracts;
 using StoreX.Api.Modules.Identity.Domain;
 
 namespace StoreX.Api.Infrastructure.Seeding;
@@ -9,32 +10,39 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
 {
     private readonly StoreXDbContext _dbContext;
     private readonly RoleManager<ApplicationRole> _roleManager;
+    private readonly IPermissionRegistry _permissionRegistry;
 
     public IdentityPermissionSeeder(
         StoreXDbContext dbContext,
-        RoleManager<ApplicationRole> roleManager)
+        RoleManager<ApplicationRole> roleManager,
+        IPermissionRegistry permissionRegistry)
     {
         _dbContext = dbContext;
         _roleManager = roleManager;
+        _permissionRegistry = permissionRegistry;
     }
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        foreach (var permissionCode in IdentityPermissions.All)
+        foreach (var permissionDefinition in _permissionRegistry.GetAllPermissions())
         {
-            var exists = await _dbContext.Set<Permission>()
-                .AnyAsync(
-                    permission => permission.Code == permissionCode,
+            var permission = await _dbContext.Set<Permission>()
+                .FirstOrDefaultAsync(
+                    item => item.Code == permissionDefinition.Code,
                     cancellationToken);
 
-            if (exists)
-                continue;
-
-            _dbContext.Set<Permission>().Add(new Permission
+            if (permission is null)
             {
-                Code = permissionCode,
-                Description = permissionCode
-            });
+                _dbContext.Set<Permission>().Add(new Permission
+                {
+                    Code = permissionDefinition.Code,
+                    Description = permissionDefinition.Description
+                });
+                continue;
+            }
+
+            if (permission.Description != permissionDefinition.Description)
+                permission.Description = permissionDefinition.Description;
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -52,6 +60,7 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
                     "Failed to create Admin role.");
         }
 
+        // The Admin role receives every permission contributed by registered modules.
         var permissions = await _dbContext.Set<Permission>()
             .ToListAsync(cancellationToken);
 
@@ -59,8 +68,8 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
         {
             var exists = await _dbContext.Set<RolePermission>()
                 .AnyAsync(
-                    rp => rp.RoleId == adminRole.Id &&
-                          rp.PermissionId == permission.Id,
+                    rolePermission => rolePermission.RoleId == adminRole.Id &&
+                                      rolePermission.PermissionId == permission.Id,
                     cancellationToken);
 
             if (exists)
