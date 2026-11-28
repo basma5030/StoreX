@@ -2,23 +2,36 @@ using Microsoft.EntityFrameworkCore;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Modules.Identity.Domain;
+using StoreX.Api.Shared.Authorization;
 
 namespace StoreX.Api.Infrastructure.Persistence.Identity;
 
 public sealed class EfIdentityPermissionStore : IIdentityPermissionStore
 {
     private readonly StoreXDbContext _dbContext;
+    private readonly IPermissionRegistry _permissionRegistry;
 
-    public EfIdentityPermissionStore(StoreXDbContext dbContext)
+    public EfIdentityPermissionStore(
+        StoreXDbContext dbContext,
+        IPermissionRegistry permissionRegistry)
     {
         _dbContext = dbContext;
+        _permissionRegistry = permissionRegistry;
     }
+
+    private string[] GetRegisteredPermissionCodes() =>
+        _permissionRegistry.GetAllPermissions()
+            .Select(permission => permission.Code)
+            .ToArray();
 
     public async Task<IReadOnlyList<Permission>> GetAllAsync(
         CancellationToken cancellationToken = default)
     {
+        var registeredCodes = GetRegisteredPermissionCodes();
+
         return await _dbContext.Permissions
             .AsNoTracking()
+            .Where(permission => registeredCodes.Contains(permission.Code))
             .OrderBy(permission => permission.Code)
             .ToListAsync(cancellationToken);
     }
@@ -27,10 +40,13 @@ public sealed class EfIdentityPermissionStore : IIdentityPermissionStore
         Guid permissionId,
         CancellationToken cancellationToken = default)
     {
+        var registeredCodes = GetRegisteredPermissionCodes();
+
         return _dbContext.Permissions
             .AsNoTracking()
             .FirstOrDefaultAsync(
-                permission => permission.Id == permissionId,
+                permission => permission.Id == permissionId &&
+                              registeredCodes.Contains(permission.Code),
                 cancellationToken);
     }
 
@@ -60,7 +76,12 @@ public sealed class EfIdentityPermissionStore : IIdentityPermissionStore
                 return false;
         }
 
-        // Admin gets every registered system permission, not arbitrary policy names.
+        // The module registry is the source of truth. A stale database row
+        // must never authorize a permission removed from its module definition.
+        var registeredCodes = GetRegisteredPermissionCodes();
+        if (!registeredCodes.Contains(permissionCode, StringComparer.Ordinal))
+            return false;
+
         var isRegisteredPermission = await _dbContext.Permissions
             .AnyAsync(
                 permission => permission.Code == permissionCode,
@@ -149,8 +170,11 @@ public sealed class EfIdentityPermissionStore : IIdentityPermissionStore
         Guid roleId,
         CancellationToken cancellationToken = default)
     {
+        var registeredCodes = GetRegisteredPermissionCodes();
+
         return await _dbContext.RolePermissions
-            .Where(rolePermission => rolePermission.RoleId == roleId)
+            .Where(rolePermission => rolePermission.RoleId == roleId &&
+                                     registeredCodes.Contains(rolePermission.Permission.Code))
             .Select(rolePermission => rolePermission.Permission)
             .AsNoTracking()
             .OrderBy(permission => permission.Code)
