@@ -6,40 +6,93 @@ namespace StoreX.Tests.Identity;
 
 public sealed class IdentityEndpointAuthorizationTests
 {
+    private static readonly (string Route, string Method, string Policy)[] ExpectedUserPolicies =
+    [
+        ("/api/identity/users", "POST", "Permission:Users.Create"),
+        ("/api/identity/users/{userId:guid}", "GET", "Permission:Users.Read"),
+        ("/api/identity/users/{userId:guid}", "PUT", "Permission:Users.Update"),
+        ("/api/identity/users/{userId:guid}/deactivate", "PUT", "Permission:Users.Update"),
+        ("/api/identity/users/{userId:guid}/activate", "PUT", "Permission:Users.Update"),
+        ("/api/identity/users/{userId:guid}", "DELETE", "Permission:Users.Archive"),
+        ("/api/identity/users/{userId:guid}/restore", "PUT", "Permission:Users.Restore"),
+        ("/api/identity/users", "GET", "Permission:Users.Read"),
+        ("/api/identity/users/{userId:guid}/roles/{roleName}", "PUT", "Permission:Roles.Manage"),
+        ("/api/identity/users/{userId:guid}/roles/{roleName}", "DELETE", "Permission:Roles.Manage"),
+        ("/api/identity/users/{userId:guid}/roles", "GET", "Permission:Roles.Manage"),
+        ("/api/identity/users/permissions", "GET", "Permission:Permissions.Manage"),
+        ("/api/identity/users/roles/{roleId:guid}/permissions/{permissionId:guid}", "POST", "Permission:Permissions.Manage"),
+        ("/api/identity/users/roles/{roleId:guid}/permissions/{permissionId:guid}", "DELETE", "Permission:Permissions.Manage"),
+        ("/api/identity/users/roles/{roleId:guid}/permissions", "GET", "Permission:Permissions.Manage")
+    ];
+
     [Fact]
-    public void EveryUserManagementEndpoint_ShouldRequireItsOwnPermissionPolicy()
+    public void EveryUserManagementEndpoint_ShouldRequireItsSpecificPermission()
     {
         using var factory = new StoreXApiFactory();
 
-        var endpoints = factory.Services
+        var endpoints = GetEndpoints(factory)
+            .Where(endpoint => Normalize(endpoint.RoutePattern.RawText)
+                .StartsWith("/api/identity/users", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Equal(ExpectedUserPolicies.Length, endpoints.Length);
+
+        foreach (var expected in ExpectedUserPolicies)
+        {
+            var endpoint = Assert.Single(
+                endpoints,
+                endpoint =>
+                    Normalize(endpoint.RoutePattern.RawText) == expected.Route &&
+                    endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?
+                        .HttpMethods.Contains(expected.Method) == true);
+
+            Assert.Contains(
+                endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(),
+                metadata => metadata.Policy == expected.Policy);
+        }
+    }
+
+    [Fact]
+    public void LoginRefreshAndRevokeEndpoints_ShouldAllowAnonymous()
+    {
+        using var factory = new StoreXApiFactory();
+
+        var endpoints = GetEndpoints(factory)
+            .Where(endpoint => Normalize(endpoint.RoutePattern.RawText)
+                .StartsWith("/api/identity/", StringComparison.Ordinal))
+            .Where(endpoint => !Normalize(endpoint.RoutePattern.RawText)
+                .StartsWith("/api/identity/users", StringComparison.Ordinal))
+            .ToArray();
+
+        var expected = new[]
+        {
+            (Route: "/api/identity/login", Method: "POST"),
+            (Route: "/api/identity/refresh", Method: "POST"),
+            (Route: "/api/identity/revoke", Method: "POST")
+        };
+
+        Assert.Equal(expected.Length, endpoints.Length);
+
+        foreach (var item in expected)
+        {
+            var endpoint = Assert.Single(
+                endpoints,
+                endpoint =>
+                    Normalize(endpoint.RoutePattern.RawText) == item.Route &&
+                    endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?
+                        .HttpMethods.Contains(item.Method) == true);
+
+            Assert.NotNull(endpoint.Metadata.GetMetadata<IAllowAnonymous>());
+        }
+    }
+
+    private static RouteEndpoint[] GetEndpoints(StoreXApiFactory factory) =>
+        factory.Services
             .GetServices<EndpointDataSource>()
             .SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()
-            .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith(
-                "/api/identity/users",
-                StringComparison.Ordinal) == true)
             .ToArray();
 
-        Assert.NotEmpty(endpoints);
-
-        foreach (var endpoint in endpoints)
-        {
-            var authorization = endpoint.Metadata
-                .GetOrderedMetadata<IAuthorizeData>();
-
-            Assert.Contains(
-                authorization,
-                metadata => !string.IsNullOrWhiteSpace(metadata.Policy));
-        }
-
-        var getUserById = Assert.Single(
-            endpoints,
-            endpoint => endpoint.RoutePattern.RawText == "/api/identity/users/{userId:guid}" &&
-                        endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?
-                            .HttpMethods.Contains("GET") == true);
-
-        Assert.Contains(
-            getUserById.Metadata.GetOrderedMetadata<IAuthorizeData>(),
-            metadata => metadata.Policy == "Permission:Users.Read");
-    }
+    private static string Normalize(string? route) =>
+        (route ?? string.Empty).TrimEnd('/');
 }

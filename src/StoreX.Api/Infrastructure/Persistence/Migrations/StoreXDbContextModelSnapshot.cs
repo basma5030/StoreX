@@ -370,7 +370,7 @@ namespace StoreX.Api.Infrastructure.Persistence.Migrations
                     b.HasIndex("TokenHash")
                         .IsUnique();
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "RevokedAtUtc");
 
                     b.ToTable("RefreshTokens", "identity");
                 });
@@ -545,6 +545,11 @@ namespace StoreX.Api.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("StoreX.Api.Modules.Identity.Domain.ApplicationUser", b =>
                 {
+                    b.HasOne("StoreX.Api.Modules.Organization.Entities.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("RefreshTokens");
                 });
 #pragma warning restore 612, 618
