@@ -92,6 +92,54 @@ public sealed class AuditLogSqlServerTests
         }
     }
 
+    [SqlServerFact]
+    public async Task SaveChanges_WhenAuditInsertFailsInsideCallerTransaction_ShouldRollbackEntityChange()
+    {
+        await using var context = CreateContext();
+        await CreateTestTableAsync(context);
+
+        const string constraintName = "CK_AuditLogs_RejectGeneratedKeyTestEntity";
+
+        try
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+
+            await context.Database.ExecuteSqlRawAsync(
+                $"""
+                 ALTER TABLE [audit].[AuditLogs]
+                 ADD CONSTRAINT [{constraintName}]
+                 CHECK ([EntityName] <> '{nameof(GeneratedKeyTestEntity)}');
+                 """);
+
+            context.Entities.Add(new GeneratedKeyTestEntity
+            {
+                Name = "This write must roll back with its audit record"
+            });
+
+            await Assert.ThrowsAsync<DbUpdateException>(
+                () => context.SaveChangesAsync());
+
+            await using var verificationContext = CreateContext();
+            Assert.Equal(0, await verificationContext.Entities.CountAsync());
+        }
+        finally
+        {
+            await using var cleanupContext = CreateContext();
+            await cleanupContext.Database.ExecuteSqlRawAsync(
+                $"""
+                 IF OBJECT_ID(N'[audit].[{TableName}]', N'U') IS NOT NULL
+                     DROP TABLE [audit].[{TableName}];
+
+                 IF OBJECT_ID(N'[audit].[AuditLogs]', N'U') IS NOT NULL
+                    AND EXISTS (
+                        SELECT 1 FROM sys.check_constraints
+                        WHERE name = N'{constraintName}')
+                     ALTER TABLE [audit].[AuditLogs]
+                     DROP CONSTRAINT [{constraintName}];
+                 """);
+        }
+    }
+
     private StoreXAuditTestDbContext CreateContext()
     {
         var interceptor = new AuditSaveChangesInterceptor(
