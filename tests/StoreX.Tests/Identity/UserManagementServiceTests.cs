@@ -1333,8 +1333,6 @@ public class UserManagementServiceTests
             DeletedBy = "previous-user"
         };
 
-        _currentUser.Setup(x => x.UserId).Returns(Guid.NewGuid());
-
         _userQuery
             .Setup(x => x.FindIncludingDeletedAsync(
                 userId, It.IsAny<CancellationToken>()))
