@@ -395,7 +395,8 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
         try
         {
-            batch.Transaction?.Rollback();
+            if (batch.OwnsTransaction || batch.IsPersistingAuditLogs)
+                batch.Transaction?.Rollback();
         }
         finally
         {
@@ -415,8 +416,11 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
         try
         {
-            if (batch.Transaction is not null)
+            if (batch.Transaction is not null &&
+                (batch.OwnsTransaction || batch.IsPersistingAuditLogs))
+            {
                 await batch.Transaction.RollbackAsync(cancellationToken);
+            }
         }
         finally
         {
