@@ -64,8 +64,13 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
         var adminRole = await EnsureRoleAsync(IdentityRoles.Admin);
         await EnsureRoleAsync(IdentityRoles.Employee);
 
-        // The Admin role receives every permission contributed by registered modules.
+        // Provision only currently registered permissions for Admin. Historical
+        // permission rows are retained, but are not re-granted after removal.
+        var registeredCodes = _permissionRegistry.GetAllPermissions()
+            .Select(permission => permission.Code)
+            .ToArray();
         var permissions = await _dbContext.Set<Permission>()
+            .Where(permission => registeredCodes.Contains(permission.Code))
             .ToListAsync(cancellationToken);
 
         foreach (var permission in permissions)
