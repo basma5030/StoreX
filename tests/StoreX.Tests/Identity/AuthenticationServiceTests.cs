@@ -728,11 +728,11 @@ public class AuthenticationServiceTests
 
     [Fact]
     public async Task LoginAsync_WhenAssignedBranchIsInactive_ShouldFail()
+    {
         _userManager
             .Setup(x => x.GetRolesAsync(It.IsAny<ApplicationUser>()))
             .ReturnsAsync(new List<string> { "BranchManager" });
 
-    {
         var branchId = Guid.NewGuid();
         var user = CreateUser();
         user.BranchId = branchId;
@@ -760,11 +760,11 @@ public class AuthenticationServiceTests
 
     [Fact]
     public async Task RefreshAsync_WhenAssignedBranchIsInactive_ShouldRevokeTokenAndFail()
+    {
         _userManager
             .Setup(x => x.GetRolesAsync(It.IsAny<ApplicationUser>()))
             .ReturnsAsync(new List<string> { "BranchManager" });
 
-    {
         const string rawToken = "branch-inactive-refresh-token";
         var branchId = Guid.NewGuid();
         var user = CreateUser();
