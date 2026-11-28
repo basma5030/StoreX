@@ -30,7 +30,7 @@ public sealed class AuditLogSqlServerTests
             };
 
             context.Entities.Add(entity);
-            await context.SaveChangesAsync();
+            context.SaveChanges();
 
             Assert.True(entity.Id > 0);
 
