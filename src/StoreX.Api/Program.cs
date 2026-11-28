@@ -17,7 +17,6 @@ using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Modules.Identity.Contracts;
 using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Modules.Identity.Endpoints;
-using StoreX.Api.Modules.Identity.Seeding;
 using StoreX.Api.Modules.Organization.Application;
 using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Modules.Organization.Endpoints;
@@ -97,7 +96,6 @@ builder.Services.AddOpenApi();
 
 // Register Audit Infrastructure
 builder.Services.AddScoped<AuditSaveChangesInterceptor>();
-builder.Services.AddScoped<IdentityPermissionSeeder>();
 
 // Register StoreX database context
 var connectionString = builder.Configuration

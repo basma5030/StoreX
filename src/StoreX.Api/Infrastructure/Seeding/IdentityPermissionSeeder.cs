@@ -1,10 +1,9 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using StoreX.Api.Infrastructure.Persistence;
-using StoreX.Api.Infrastructure.Seeding;
 using StoreX.Api.Modules.Identity.Domain;
-using Microsoft.AspNetCore.Identity;
 
-namespace StoreX.Api.Modules.Identity.Seeding;
+namespace StoreX.Api.Infrastructure.Seeding;
 
 public sealed class IdentityPermissionSeeder : IStoreXSeeder
 {
@@ -12,8 +11,8 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
     private readonly RoleManager<ApplicationRole> _roleManager;
 
     public IdentityPermissionSeeder(
-     StoreXDbContext dbContext,
-     RoleManager<ApplicationRole> roleManager)
+        StoreXDbContext dbContext,
+        RoleManager<ApplicationRole> roleManager)
     {
         _dbContext = dbContext;
         _roleManager = roleManager;
@@ -40,7 +39,6 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        // Get or create Admin role
         var adminRole = await _roleManager.FindByNameAsync(IdentityRoles.Admin);
 
         if (adminRole is null)
@@ -54,7 +52,6 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
                     "Failed to create Admin role.");
         }
 
-        // Assign all permissions to Admin
         var permissions = await _dbContext.Set<Permission>()
             .ToListAsync(cancellationToken);
 
