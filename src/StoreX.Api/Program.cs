@@ -1,4 +1,4 @@
-using System.Text;
+using System.Text;\nusing System.Threading.RateLimiting;\nusing Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -35,7 +35,12 @@ builder.Services.AddProblemDetails();
 builder.Services.AddHttpContextAccessor();
 // Register ASP.NET Core Identity
 builder.Services
-    .AddIdentityCore<ApplicationUser>()
+    .AddIdentityCore<ApplicationUser>(options =>
+    {
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    })
     .AddRoles<ApplicationRole>()
     .AddEntityFrameworkStores<StoreXDbContext>()
     .AddDefaultTokenProviders();
@@ -212,13 +217,29 @@ builder.Services.AddDbContext<StoreXDbContext>(
             serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>());
     });
 
+// Limit login attempts per client IP in addition to per-account Identity lockout.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
+
 // Register Health Checks
 builder.Services
     .AddHealthChecks()
     .AddDbContextCheck<StoreXDbContext>("database");
 
 var app = builder.Build();
-app.UseExceptionHandler();
+app.UseExceptionHandler();\napp.UseRateLimiter();
 
 // Initialize database before accepting requests.
 await using (var scope = app.Services.CreateAsyncScope())
