@@ -44,7 +44,15 @@ public sealed class AuthenticationService
     public async Task<Result<ApplicationUser>> ValidateUserAsync(
         LoginRequest request)
     {
-        var user = await _userManager.FindByNameAsync(request.UserName);
+        if (request is null ||
+            string.IsNullOrWhiteSpace(request.UserName) ||
+            string.IsNullOrWhiteSpace(request.Password))
+        {
+            return Result<ApplicationUser>.Failure(
+                new Error("Auth.InvalidCredentials", "Invalid username or password."));
+        }
+
+        var user = await _userManager.FindByNameAsync(request.UserName.Trim());
 
         if (user is null || !user.IsActive || user.IsDeleted)
         {
@@ -112,6 +120,10 @@ public sealed class AuthenticationService
 
         if (requiresBranch && user.BranchId is null)
             return false;
+
+        // A system administrator is global and is not constrained by branch state.
+        if (roles.Contains(IdentityRoles.Admin, StringComparer.OrdinalIgnoreCase))
+            return true;
 
         if (user.BranchId is null)
             return true;
@@ -206,6 +218,12 @@ public sealed class AuthenticationService
     public async Task<Result<RefreshTokenResponse>> RefreshAsync(
         RefreshTokenRequest request)
     {
+        if (request is null || string.IsNullOrWhiteSpace(request.RefreshToken))
+        {
+            return Result<RefreshTokenResponse>.Failure(
+                new Error("Auth.InvalidRefreshToken", "Invalid or expired refresh token."));
+        }
+
         var tokenHash = HashRefreshToken(request.RefreshToken);
 
         await using var transaction =
@@ -311,6 +329,12 @@ public sealed class AuthenticationService
     public async Task<Result> RevokeAsync(
         RevokeTokenRequest request)
     {
+        if (request is null || string.IsNullOrWhiteSpace(request.RefreshToken))
+        {
+            return Result.Failure(
+                new Error("Auth.InvalidRefreshToken", "Invalid or expired refresh token."));
+        }
+
         var tokenHash = HashRefreshToken(request.RefreshToken);
 
         await using var transaction = await _identityTransaction.BeginAsync(
