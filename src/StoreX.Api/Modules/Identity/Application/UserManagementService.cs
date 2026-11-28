@@ -490,13 +490,13 @@ public sealed class UserManagementService
             }
 
             user.SecurityStamp = Guid.NewGuid().ToString("N");
-            var stampUpdate = await _userManager.UpdateAsync(user);
-            if (!stampUpdate.Succeeded)
+            var adminStampUpdate = await _userManager.UpdateAsync(user);
+            if (!adminStampUpdate.Succeeded)
             {
                 return Result.Failure(
                     new Error(
                         "Identity.RoleRemovalFailed",
-                        string.Join(", ", stampUpdate.Errors.Select(error => error.Description))));
+                        string.Join(", ", adminStampUpdate.Errors.Select(error => error.Description))));
             }
 
             await transaction.CommitAsync();
@@ -514,13 +514,13 @@ public sealed class UserManagementService
         }
 
         user.SecurityStamp = Guid.NewGuid().ToString("N");
-        var stampUpdate = await _userManager.UpdateAsync(user);
-        if (!stampUpdate.Succeeded)
+        var regularStampUpdate = await _userManager.UpdateAsync(user);
+        if (!adminStampUpdate.Succeeded)
         {
             return Result.Failure(
                 new Error(
                     "Identity.RoleRemovalFailed",
-                    string.Join(", ", stampUpdate.Errors.Select(error => error.Description))));
+                    string.Join(", ", adminStampUpdate.Errors.Select(error => error.Description))));
         }
 
         return Result.Success();
