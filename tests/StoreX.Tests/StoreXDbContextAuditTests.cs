@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Infrastructure.Persistence.Auditing;
 using StoreX.Api.Modules.Organization.Entities;
+using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Shared;
 
 namespace StoreX.Tests;
@@ -170,6 +171,65 @@ public class StoreXDbContextAuditTests
         Assert.Equal(userId, auditLog.UserId);
     }
 
+    [Fact]
+    public void SaveChanges_WhenAddingRolePermission_ShouldCreateAuditLog()
+    {
+        var userId = Guid.NewGuid();
+        var clock = new TestClock(
+            new DateTime(2026, 11, 12, 16, 0, 0, DateTimeKind.Utc));
+        var currentUser = new TestCurrentUser(userId);
+        using var context = CreateContext(clock, currentUser);
+
+        var role = new ApplicationRole("TestRole")
+        {
+            Id = Guid.NewGuid(),
+            NormalizedName = "TESTROLE"
+        };
+
+        var permission = new Permission
+        {
+            Code = "Test.Permission",
+            Description = "Test permission"
+        };
+
+        context.Set<ApplicationRole>().Add(role);
+        context.Permissions.Add(permission);
+
+        context.RolePermissions.Add(new RolePermission
+        {
+            RoleId = role.Id,
+            Role = role,
+            PermissionId = permission.Id,
+            Permission = permission
+        });
+
+        context.SaveChanges();
+
+        var auditLog = Assert.Single(
+            context.AuditLogs,
+            x => x.EntityName == nameof(RolePermission));
+
+        Assert.Equal("Added", auditLog.Action);
+        Assert.Equal(userId, auditLog.UserId);
+
+        Assert.Null(auditLog.EntityId);
+        Assert.NotNull(auditLog.EntityKey);
+
+        using var keyDocument =
+            System.Text.Json.JsonDocument.Parse(auditLog.EntityKey);
+
+        Assert.Equal(
+            role.Id,
+            keyDocument.RootElement
+                .GetProperty(nameof(RolePermission.RoleId))
+                .GetGuid());
+
+        Assert.Equal(
+            permission.Id,
+            keyDocument.RootElement
+                .GetProperty(nameof(RolePermission.PermissionId))
+                .GetGuid());
+    }
     private static StoreXDbContext CreateContext(
         TestClock clock,
         TestCurrentUser currentUser)

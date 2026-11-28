@@ -73,7 +73,8 @@ public sealed class SqlServerTestFixture : IAsyncLifetime
         var expectedMigrations = new[]
         {
             "20261112165445_InitialCreate",
-            "20261112205810_AddAuditLogs"
+            "20261112205810_AddAuditLogs",
+            "20261128021609_AddAuditEntityKey"
         };
 
         var missingMigrations = expectedMigrations
@@ -93,7 +94,3 @@ public sealed class SqlServerTestFixture : IAsyncLifetime
             await _serviceProvider.DisposeAsync();
     }
 }
-
-
-
-

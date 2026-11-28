@@ -1,4 +1,3 @@
-
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -72,10 +71,8 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
 
             if (isSoftDelete)
             {
-                // Convert Deleted state to Modified first.
                 entry.State = EntityState.Modified;
 
-                // Clear modified flags before changing property values.
                 foreach (var property in entry.Properties)
                     property.IsModified = false;
 
@@ -85,7 +82,6 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 softDeletable.DeletedAtUtc = utcNow;
                 softDeletable.DeletedBy = userId?.ToString();
 
-                // Mark only soft-delete properties as modified.
                 entry.Property(nameof(ISoftDeletable.IsDeleted))
                     .IsModified = true;
 
@@ -167,10 +163,32 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 }
             }
 
+            var primaryKey = entry.Metadata.FindPrimaryKey()
+                ?? throw new InvalidOperationException(
+                    $"Entity '{entry.Metadata.ClrType.Name}' has no primary key and cannot be audited.");
+
+            var keyValues = primaryKey.Properties.ToDictionary(
+                property => property.Name,
+                property => entry.Property(property.Name).CurrentValue);
+
+            Guid? entityId = null;
+            string? entityKey = null;
+
+            if (keyValues.Count == 1 &&
+                keyValues.Values.Single() is Guid singleGuid)
+            {
+                entityId = singleGuid;
+            }
+            else
+            {
+                entityKey = JsonSerializer.Serialize(keyValues);
+            }
+
             auditLogs.Add(new AuditLog
             {
                 EntityName = entry.Metadata.ClrType.Name,
-                EntityId = (Guid)entry.Property("Id").CurrentValue!,
+                EntityId = entityId,
+                EntityKey = entityKey,
                 Action = action,
                 OldValues = oldValues.Count == 0
                     ? null
