@@ -19,12 +19,15 @@ public sealed class StoreXApiFactory : WebApplicationFactory<Program>
         $"StoreX.Tests.{Guid.NewGuid():N}";
 
     private readonly IReadOnlyDictionary<string, string?> _additionalConfiguration;
+    private readonly bool _useSqlServer;
 
     public StoreXApiFactory(
-        IReadOnlyDictionary<string, string?>? additionalConfiguration = null)
+        IReadOnlyDictionary<string, string?>? additionalConfiguration = null,
+        bool useSqlServer = false)
     {
         _additionalConfiguration = additionalConfiguration
             ?? new Dictionary<string, string?>();
+        _useSqlServer = useSqlServer;
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -56,9 +59,25 @@ public sealed class StoreXApiFactory : WebApplicationFactory<Program>
             services.AddDbContext<StoreXDbContext>(
                 (serviceProvider, options) =>
                 {
-                    options.UseInMemoryDatabase(_databaseName);
-                    options.ConfigureWarnings(warnings =>
-                        warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                    if (_useSqlServer)
+                    {
+                        if (!_additionalConfiguration.TryGetValue(
+                                "ConnectionStrings:StoreX",
+                                out var connectionString) ||
+                            string.IsNullOrWhiteSpace(connectionString))
+                        {
+                            throw new InvalidOperationException(
+                                "A SQL Server connection string is required when useSqlServer is true.");
+                        }
+
+                        options.UseSqlServer(connectionString);
+                    }
+                    else
+                    {
+                        options.UseInMemoryDatabase(_databaseName);
+                        options.ConfigureWarnings(warnings =>
+                            warnings.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+                    }
 
                     options.AddInterceptors(
                         serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>());

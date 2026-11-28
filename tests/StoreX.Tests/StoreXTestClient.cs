@@ -9,9 +9,23 @@ using StoreX.Api.Modules.Organization.Domain;
 
 namespace StoreX.Tests;
 
+public sealed record AuthenticatedTestClient(
+    HttpClient Client,
+    string RefreshToken);
+
 public static class StoreXTestClient
 {
     public static async Task<HttpClient> CreateAuthenticatedClientAsync(
+        StoreXApiFactory factory,
+        IReadOnlyCollection<string>? removedPermissions = null)
+    {
+        var authenticated = await CreateAuthenticatedClientWithTokensAsync(
+            factory,
+            removedPermissions);
+        return authenticated.Client;
+    }
+
+    public static async Task<AuthenticatedTestClient> CreateAuthenticatedClientWithTokensAsync(
         StoreXApiFactory factory,
         IReadOnlyCollection<string>? removedPermissions = null)
     {
@@ -82,6 +96,8 @@ public static class StoreXTestClient
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", login.Value.AccessToken);
 
-        return client;
+        return new AuthenticatedTestClient(
+            client,
+            login.Value.RefreshToken);
     }
 }

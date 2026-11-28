@@ -19,6 +19,10 @@ public sealed class SqlServerTestFixture : IAsyncLifetime
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_connectionString);
 
+    public string ConnectionString => _connectionString
+        ?? throw new InvalidOperationException(
+            "SQL Server integration tests are not configured.");
+
     public AsyncServiceScope CreateScope()
     {
         return _serviceProvider?.CreateAsyncScope()
