@@ -83,6 +83,49 @@ public sealed class BootstrapAdminSeederTests
                 .CountAsync(user => user.UserName == "first.admin"));
     }
 
+
+    [Fact]
+    public async Task SeedAsync_WhenARegularUserAlreadyExists_ShouldNotCreateBootstrapAdmin()
+    {
+        var configuration = new Dictionary<string, string?>
+        {
+            ["Identity:BootstrapAdmin:UserName"] = "first.admin",
+            ["Identity:BootstrapAdmin:Email"] = "admin@storex.test",
+            ["Identity:BootstrapAdmin:DisplayName"] = "First Admin",
+            ["Identity:BootstrapAdmin:Password"] = "StrongPassword123!"
+        };
+
+        await using var factory = new StoreXApiFactory(configuration);
+        using var scope = factory.Services.CreateScope();
+
+        var userManager = scope.ServiceProvider
+            .GetRequiredService<UserManager<ApplicationUser>>();
+
+        var existingUser = new ApplicationUser
+        {
+            UserName = "existing.user",
+            Email = "existing@storex.test",
+            DisplayName = "Existing User",
+            IsActive = true
+        };
+
+        var createResult = await userManager.CreateAsync(
+            existingUser,
+            "AnotherStrongPassword123!");
+
+        Assert.True(createResult.Succeeded);
+
+        var seeder = scope.ServiceProvider
+            .GetRequiredService<IEnumerable<IStoreXSeeder>>()
+            .OfType<BootstrapAdminSeeder>()
+            .Single();
+
+        await seeder.SeedAsync();
+
+        Assert.Null(await userManager.FindByNameAsync("first.admin"));
+        Assert.NotNull(await userManager.FindByNameAsync("existing.user"));
+    }
+
     [Fact]
     public async Task Startup_WithIncompleteBootstrapCredentials_ShouldFailFast()
     {
