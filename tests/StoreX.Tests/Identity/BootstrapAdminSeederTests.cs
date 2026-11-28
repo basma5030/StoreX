@@ -101,6 +101,14 @@ public sealed class BootstrapAdminSeederTests
         var userManager = scope.ServiceProvider
             .GetRequiredService<UserManager<ApplicationUser>>();
 
+        // The test host runs all startup seeders, including the bootstrap seeder.
+        // Remove its first admin so we can simulate an already-provisioned regular account.
+        var bootstrappedAdmin = await userManager.FindByNameAsync("first.admin");
+        Assert.NotNull(bootstrappedAdmin);
+
+        var deleteResult = await userManager.DeleteAsync(bootstrappedAdmin);
+        Assert.True(deleteResult.Succeeded);
+
         var existingUser = new ApplicationUser
         {
             UserName = "existing.user",
