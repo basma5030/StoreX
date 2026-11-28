@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StoreX.Api.Infrastructure.Persistence;
@@ -53,6 +55,50 @@ public sealed class BranchEndpointsAuthorizationTests
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+
+    [Fact]
+    public void EveryBranchEndpoint_ShouldRequireItsExactPermissionPolicy()
+    {
+        using var factory = new StoreXApiFactory();
+
+        var expected = new[]
+        {
+            (Route: "/api/branches", Method: "POST", Policy: "Permission:Branches.Create"),
+            (Route: "/api/branches", Method: "GET", Policy: "Permission:Branches.Read"),
+            (Route: "/api/branches/{id:guid}", Method: "GET", Policy: "Permission:Branches.Read"),
+            (Route: "/api/branches/{id:guid}", Method: "PUT", Policy: "Permission:Branches.Update"),
+            (Route: "/api/branches/{id:guid}/status", Method: "PATCH", Policy: "Permission:Branches.Update"),
+            (Route: "/api/branches/{id:guid}", Method: "DELETE", Policy: "Permission:Branches.Archive")
+        };
+
+        var endpoints = factory.Services
+            .GetServices<EndpointDataSource>()
+            .SelectMany(source => source.Endpoints)
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => (endpoint.RoutePattern.RawText ?? string.Empty)
+                .StartsWith("/api/branches", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Equal(expected.Length, endpoints.Length);
+
+        foreach (var item in expected)
+        {
+            var endpoint = Assert.Single(
+                endpoints,
+                endpoint =>
+                    string.Equals(
+                        (endpoint.RoutePattern.RawText ?? string.Empty).TrimEnd('/'),
+                        item.Route,
+                        StringComparison.Ordinal) &&
+                    endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?
+                        .HttpMethods.Contains(item.Method) == true);
+
+            Assert.Contains(
+                endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(),
+                metadata => metadata.Policy == item.Policy);
+        }
     }
 
     private static async Task<HttpClient> CreateEmployeeClientAsync(
