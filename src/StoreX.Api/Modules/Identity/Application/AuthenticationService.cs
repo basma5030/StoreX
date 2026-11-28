@@ -52,16 +52,31 @@ public sealed class AuthenticationService
                 new Error("Auth.InvalidCredentials", "Invalid username or password."));
         }
 
-        var isPasswordValid = await _userManager.CheckPasswordAsync(
-            user,
-            request.Password);
-
-        if (!isPasswordValid ||
-            !await HasValidBranchAssignmentAsync(user))
+        if (await _userManager.IsLockedOutAsync(user))
         {
             return Result<ApplicationUser>.Failure(
                 new Error("Auth.InvalidCredentials", "Invalid username or password."));
         }
+
+        var isPasswordValid = await _userManager.CheckPasswordAsync(
+            user,
+            request.Password);
+
+        if (!isPasswordValid)
+        {
+            await _userManager.AccessFailedAsync(user);
+
+            return Result<ApplicationUser>.Failure(
+                new Error("Auth.InvalidCredentials", "Invalid username or password."));
+        }
+
+        if (!await HasValidBranchAssignmentAsync(user))
+        {
+            return Result<ApplicationUser>.Failure(
+                new Error("Auth.InvalidCredentials", "Invalid username or password."));
+        }
+
+        await _userManager.ResetAccessFailedCountAsync(user);
 
         return Result<ApplicationUser>.Success(user);
     }
