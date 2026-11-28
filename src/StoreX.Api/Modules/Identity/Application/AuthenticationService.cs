@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Modules.Identity.Domain;
+using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Shared;
 
 namespace StoreX.Api.Modules.Identity.Application;
@@ -19,19 +20,22 @@ public sealed class AuthenticationService
     private readonly IConfiguration _configuration;
     private readonly IRefreshTokenStore _refreshTokenStore;
     private readonly IIdentityTransaction _identityTransaction;
+    private readonly IBranchLookup _branchLookup;
 
     public AuthenticationService(
         UserManager<ApplicationUser> userManager,
         IClock clock,
         IConfiguration configuration,
         IRefreshTokenStore refreshTokenStore,
-        IIdentityTransaction identityTransaction)
+        IIdentityTransaction identityTransaction,
+        IBranchLookup branchLookup)
     {
         _userManager = userManager;
         _clock = clock;
         _configuration = configuration;
         _refreshTokenStore = refreshTokenStore;
         _identityTransaction = identityTransaction;
+        _branchLookup = branchLookup;
     }
 
     public async Task<Result<ApplicationUser>> ValidateUserAsync(
@@ -49,13 +53,35 @@ public sealed class AuthenticationService
             user,
             request.Password);
 
-        if (!isPasswordValid)
+        if (!isPasswordValid ||
+            !await HasValidBranchAssignmentAsync(user))
         {
             return Result<ApplicationUser>.Failure(
                 new Error("Auth.InvalidCredentials", "Invalid username or password."));
         }
 
         return Result<ApplicationUser>.Success(user);
+    }
+
+    private async Task<bool> HasValidBranchAssignmentAsync(
+        ApplicationUser user)
+    {
+        var roles = await _userManager.GetRolesAsync(user);
+
+        if (roles.Count == 0)
+            return false;
+
+        var requiresBranch = roles.Any(role => role != IdentityRoles.Admin);
+
+        if (requiresBranch && user.BranchId is null)
+            return false;
+
+        if (user.BranchId is null)
+            return true;
+
+        var branch = await _branchLookup.FindByIdAsync(user.BranchId.Value);
+
+        return branch is { IsActive: true };
     }
 
     private async Task<(string Token, DateTime ExpiresAtUtc)> GenerateAccessTokenAsync(
@@ -186,7 +212,10 @@ public sealed class AuthenticationService
         var user = await _userManager.FindByIdAsync(
             storedToken.UserId.ToString());
 
-        if (user is null || !user.IsActive || user.IsDeleted)
+        if (user is null ||
+            !user.IsActive ||
+            user.IsDeleted ||
+            !await HasValidBranchAssignmentAsync(user))
         {
             storedToken.RevokedAtUtc = _clock.UtcNow;
 

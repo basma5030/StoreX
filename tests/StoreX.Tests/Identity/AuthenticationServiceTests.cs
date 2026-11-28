@@ -11,6 +11,7 @@ using Moq;
 using StoreX.Api.Modules.Identity.Application;
 using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Modules.Identity.Domain;
+using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Shared;
 
 namespace StoreX.Tests.Identity;
@@ -21,6 +22,7 @@ public class AuthenticationServiceTests
     private readonly Mock<IRefreshTokenStore> _refreshTokenStore;
     private readonly Mock<IIdentityTransaction> _identityTransaction;
     private readonly Mock<IIdentityTransactionScope> _transactionScope;
+    private readonly Mock<IBranchLookup> _branchLookup;
     private readonly Mock<IClock> _clock;
     private readonly AuthenticationService _service;
 
@@ -45,13 +47,14 @@ public class AuthenticationServiceTests
         _refreshTokenStore = new Mock<IRefreshTokenStore>();
         _identityTransaction = new Mock<IIdentityTransaction>();
         _transactionScope = new Mock<IIdentityTransactionScope>();
+        _branchLookup = new Mock<IBranchLookup>();
         _clock = new Mock<IClock>();
 
         _clock.Setup(x => x.UtcNow).Returns(_now);
 
         _userManager
             .Setup(x => x.GetRolesAsync(It.IsAny<ApplicationUser>()))
-            .ReturnsAsync(new List<string>());
+            .ReturnsAsync(new List<string> { IdentityRoles.Admin });
 
         _identityTransaction
             .Setup(x => x.BeginAsync(
@@ -79,7 +82,8 @@ public class AuthenticationServiceTests
             _clock.Object,
             configuration,
             _refreshTokenStore.Object,
-            _identityTransaction.Object);
+            _identityTransaction.Object,
+            _branchLookup.Object);
     }
 
     private static ApplicationUser CreateUser(
@@ -506,4 +510,102 @@ public class AuthenticationServiceTests
             x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
             Times.Never);
     }
+
+    [Fact]
+    public async Task LoginAsync_WhenBranchlessEmployee_ShouldFail()
+    {
+        var user = CreateUser();
+
+        _userManager
+            .Setup(x => x.FindByNameAsync("alice"))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.CheckPasswordAsync(user, "correct-password"))
+            .ReturnsAsync(true);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+
+        var result = await _service.LoginAsync(
+            new LoginRequest("alice", "correct-password"));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Auth.InvalidCredentials", result.Error.Code);
+        _refreshTokenStore.Verify(
+            x => x.Add(It.IsAny<RefreshToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task LoginAsync_WhenAssignedBranchIsInactive_ShouldFail()
+    {
+        var branchId = Guid.NewGuid();
+        var user = CreateUser();
+        user.BranchId = branchId;
+
+        _userManager
+            .Setup(x => x.FindByNameAsync("alice"))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.CheckPasswordAsync(user, "correct-password"))
+            .ReturnsAsync(true);
+        _branchLookup
+            .Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BranchLookupResponse(
+                branchId, "BR01", "Inactive Branch", false));
+
+        var result = await _service.LoginAsync(
+            new LoginRequest("alice", "correct-password"));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Auth.InvalidCredentials", result.Error.Code);
+        _refreshTokenStore.Verify(
+            x => x.Add(It.IsAny<RefreshToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_WhenAssignedBranchIsInactive_ShouldRevokeTokenAndFail()
+    {
+        const string rawToken = "branch-inactive-refresh-token";
+        var branchId = Guid.NewGuid();
+        var user = CreateUser();
+        user.BranchId = branchId;
+
+        var storedToken = new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            TokenHash = HashToken(rawToken),
+            CreatedAtUtc = _now.AddDays(-1),
+            ExpiresAtUtc = _now.AddDays(3)
+        };
+
+        _refreshTokenStore
+            .Setup(x => x.FindByHashAsync(
+                HashToken(rawToken),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(storedToken);
+        _userManager
+            .Setup(x => x.FindByIdAsync(user.Id.ToString()))
+            .ReturnsAsync(user);
+        _branchLookup
+            .Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BranchLookupResponse(
+                branchId, "BR01", "Inactive Branch", false));
+
+        var result = await _service.RefreshAsync(
+            new RefreshTokenRequest(rawToken));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Auth.InvalidRefreshToken", result.Error.Code);
+        Assert.Equal(_now, storedToken.RevokedAtUtc);
+        _refreshTokenStore.Verify(
+            x => x.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+        _transactionScope.Verify(
+            x => x.CommitAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
 }

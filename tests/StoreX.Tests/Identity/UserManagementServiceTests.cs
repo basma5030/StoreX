@@ -1098,4 +1098,130 @@ public class UserManagementServiceTests
             x => x.UpdateAsync(user),
             Times.Once);
     }
+
+    [Fact]
+    public async Task UpdateUserAsync_WhenRemovingBranchFromEmployee_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "employee",
+            BranchId = Guid.NewGuid()
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+
+        var result = await _service.UpdateUserAsync(
+            userId,
+            new UpdateUserRequest("Employee", "employee@storex.test", null));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchRequired", result.Error.Code);
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateUserAsync_WhenRemovingBranchFromAdmin_ShouldSucceed()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "admin",
+            BranchId = Guid.NewGuid()
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Admin });
+        _userManager
+            .Setup(x => x.UpdateAsync(user))
+            .ReturnsAsync(IdentityResult.Success);
+
+        var result = await _service.UpdateUserAsync(
+            userId,
+            new UpdateUserRequest("Admin", "admin@storex.test", null));
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(user.BranchId);
+        _userManager.Verify(x => x.UpdateAsync(user), Times.Once);
+    }
+
+    [Fact]
+    public async Task AssignRoleAsync_WhenAssigningEmployeeWithoutBranch_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "branchless"
+        };
+        var role = new ApplicationRole(IdentityRoles.Employee)
+        {
+            IsActive = true
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _roleManager
+            .Setup(x => x.FindByNameAsync(IdentityRoles.Employee))
+            .ReturnsAsync(role);
+
+        var result = await _service.AssignRoleAsync(userId, IdentityRoles.Employee);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchRequired", result.Error.Code);
+        _userManager.Verify(
+            x => x.AddToRoleAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task AssignRoleAsync_WhenAssigningEmployeeToInactiveBranch_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "employee",
+            BranchId = branchId
+        };
+        var role = new ApplicationRole(IdentityRoles.Employee)
+        {
+            IsActive = true
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _roleManager
+            .Setup(x => x.FindByNameAsync(IdentityRoles.Employee))
+            .ReturnsAsync(role);
+        _branchLookup
+            .Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BranchLookupResponse(
+                branchId, "BR01", "Inactive", false));
+
+        var result = await _service.AssignRoleAsync(userId, IdentityRoles.Employee);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchInactive", result.Error.Code);
+        _userManager.Verify(
+            x => x.AddToRoleAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()),
+            Times.Never);
+    }
+
 }

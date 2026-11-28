@@ -113,6 +113,17 @@ public sealed class UserManagementService
                 new Error("Identity.UserNotFound", "User was not found."));
         }
 
+        var roles = await _userManager.GetRolesAsync(user);
+        var requiresBranch = roles.Any(role => role != IdentityRoles.Admin);
+
+        if (request.BranchId is null && requiresBranch)
+        {
+            return Result<UserResponse>.Failure(
+                new Error(
+                    "Identity.BranchRequired",
+                    "A branch is required for users assigned to non-administrator roles."));
+        }
+
         var branchError = await ValidateBranchAsync(request.BranchId);
         if (branchError is not null)
             return Result<UserResponse>.Failure(branchError);
@@ -374,6 +385,21 @@ public sealed class UserManagementService
         {
             return Result.Failure(
                 new Error("Identity.RoleInactive", "Cannot assign an inactive role."));
+        }
+
+        if (roleName != IdentityRoles.Admin)
+        {
+            if (user.BranchId is null)
+            {
+                return Result.Failure(
+                    new Error(
+                        "Identity.BranchRequired",
+                        "A branch is required before assigning a non-administrator role."));
+            }
+
+            var branchError = await ValidateBranchAsync(user.BranchId);
+            if (branchError is not null)
+                return Result.Failure(branchError);
         }
 
         if (await _userManager.IsInRoleAsync(user, roleName))
