@@ -61,18 +61,8 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
-        var adminRole = await _roleManager.FindByNameAsync(IdentityRoles.Admin);
-
-        if (adminRole is null)
-        {
-            adminRole = new ApplicationRole(IdentityRoles.Admin);
-
-            var result = await _roleManager.CreateAsync(adminRole);
-
-            if (!result.Succeeded)
-                throw new InvalidOperationException(
-                    "Failed to create Admin role.");
-        }
+        var adminRole = await EnsureRoleAsync(IdentityRoles.Admin);
+        await EnsureRoleAsync(IdentityRoles.Employee);
 
         // The Admin role receives every permission contributed by registered modules.
         var permissions = await _dbContext.Set<Permission>()
@@ -98,5 +88,20 @@ public sealed class IdentityPermissionSeeder : IStoreXSeeder
 
         await _dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    private async Task<ApplicationRole> EnsureRoleAsync(string roleName)
+    {
+        var role = await _roleManager.FindByNameAsync(roleName);
+        if (role is not null)
+            return role;
+
+        role = new ApplicationRole(roleName);
+        var result = await _roleManager.CreateAsync(role);
+        if (!result.Succeeded)
+            throw new InvalidOperationException(
+                $"Failed to create the {roleName} role.");
+
+        return role;
     }
 }
