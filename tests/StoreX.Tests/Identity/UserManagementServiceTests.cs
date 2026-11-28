@@ -1475,4 +1475,74 @@ public class UserManagementServiceTests
             Times.Never);
     }
 
+    [Fact]
+    public async Task ActivateUserAsync_WhenEmployeeBranchIsInactive_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "inactive-branch-employee",
+            IsActive = false,
+            BranchId = branchId
+        };
+
+        _userManager
+            .Setup(x => x.FindByIdAsync(userId.ToString()))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+        _branchLookup
+            .Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BranchLookupResponse(
+                branchId, "BR-INACTIVE", "Inactive Branch", false));
+
+        var result = await _service.ActivateUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchInactive", result.Error.Code);
+        Assert.False(user.IsActive);
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task RestoreUserAsync_WhenEmployeeBranchIsInactive_ShouldFail()
+    {
+        var userId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "archived-employee",
+            IsDeleted = true,
+            IsActive = false,
+            BranchId = branchId
+        };
+
+        _userQuery
+            .Setup(x => x.FindIncludingDeletedAsync(
+                userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+        _branchLookup
+            .Setup(x => x.FindByIdAsync(branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BranchLookupResponse(
+                branchId, "BR-INACTIVE", "Inactive Branch", false));
+
+        var result = await _service.RestoreUserAsync(userId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.BranchInactive", result.Error.Code);
+        Assert.True(user.IsDeleted);
+        _userManager.Verify(
+            x => x.UpdateAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
+    }
+
 }

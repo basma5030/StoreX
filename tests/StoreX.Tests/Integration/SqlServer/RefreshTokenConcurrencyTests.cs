@@ -121,4 +121,58 @@ public sealed class RefreshTokenConcurrencyTests
         Assert.Equal(1, admins.Count(user => user.IsActive));
     }
 
+    [SqlServerFact]
+    public async Task ConcurrentArchiveAndAdminRoleRemoval_ShouldNeverRemoveLastActiveAdmin()
+    {
+        using var factory = new StoreXApiFactory(
+            new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:StoreX"] = _fixture.ConnectionString
+            },
+            useSqlServer: true);
+
+        await using (var resetScope = factory.Services.CreateAsyncScope())
+        {
+            var dbContext = resetScope.ServiceProvider
+                .GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
+
+            await dbContext.Users
+                .IgnoreQueryFilters()
+                .ExecuteUpdateAsync(update => update.SetProperty(
+                    user => user.IsActive,
+                    false));
+        }
+
+        var firstAdmin = await StoreXTestClient
+            .CreateAuthenticatedClientWithTokensAsync(factory);
+        var secondAdmin = await StoreXTestClient
+            .CreateAuthenticatedClientWithTokensAsync(factory);
+
+        using var firstClient = firstAdmin.Client;
+        using var secondClient = secondAdmin.Client;
+
+        var responses = await Task.WhenAll(
+            firstClient.DeleteAsync($"/api/identity/users/{secondAdmin.UserId}"),
+            secondClient.DeleteAsync(
+                $"/api/identity/users/{firstAdmin.UserId}/roles/Admin"));
+
+        Assert.Single(
+            responses,
+            response => response.StatusCode == HttpStatusCode.NoContent);
+        Assert.Single(
+            responses,
+            response => response.StatusCode is
+                HttpStatusCode.BadRequest or HttpStatusCode.Forbidden);
+
+        await using var verificationScope = factory.Services.CreateAsyncScope();
+        var userManager = verificationScope.ServiceProvider
+            .GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<
+                StoreX.Api.Modules.Identity.Domain.ApplicationUser>>();
+
+        var admins = await userManager.GetUsersInRoleAsync(
+            StoreX.Api.Modules.Identity.Domain.IdentityRoles.Admin);
+
+        Assert.Equal(1, admins.Count(user => user.IsActive));
+    }
+
 }
