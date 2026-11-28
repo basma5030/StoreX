@@ -543,7 +543,7 @@ public class UserManagementServiceTests
         _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
         _userManager.Setup(x => x.IsInRoleAsync(user, IdentityRoles.Admin)).ReturnsAsync(true);
         _userManager.Setup(x => x.GetRolesAsync(user)).ReturnsAsync(new List<string> { IdentityRoles.Admin });
-        _userManager.Setup(x => x.GetUsersInRoleAsync(IdentityRoles.Admin)).ReturnsAsync((IList<ApplicationUser>)new List<ApplicationUser> { user });
+        _userQuery.Setup(x => x.CountActiveAdminsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
         var result = await _service.RemoveRoleAsync(userId, IdentityRoles.Admin);
 
@@ -563,7 +563,7 @@ public class UserManagementServiceTests
 
         _userManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
         _userManager.Setup(x => x.IsInRoleAsync(user, IdentityRoles.Admin)).ReturnsAsync(true);
-        _userManager.Setup(x => x.GetUsersInRoleAsync(IdentityRoles.Admin)).ReturnsAsync((IList<ApplicationUser>)new List<ApplicationUser> { user, anotherAdmin });
+        _userQuery.Setup(x => x.CountActiveAdminsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(2);
         _userManager.Setup(x => x.RemoveFromRoleAsync(user, IdentityRoles.Admin)).ReturnsAsync(IdentityResult.Success);
 
         var result = await _service.RemoveRoleAsync(userId, IdentityRoles.Admin);
@@ -593,7 +593,7 @@ public class UserManagementServiceTests
         var result = await _service.RemoveRoleAsync(userId, IdentityRoles.Admin);
 
         Assert.True(result.IsSuccess);
-        _userManager.Verify(x => x.GetUsersInRoleAsync(IdentityRoles.Admin), Times.Never);
+        _userQuery.Verify(x => x.CountActiveAdminsAsync(It.IsAny<CancellationToken>()), Times.Never);
         _userManager.Verify(x => x.RemoveFromRoleAsync(user, IdentityRoles.Admin), Times.Once);
     }
 
@@ -671,9 +671,9 @@ public class UserManagementServiceTests
         _userManager
             .Setup(x => x.GetRolesAsync(user))
             .ReturnsAsync(new List<string> { IdentityRoles.Admin });
-        _userManager
-            .Setup(x => x.GetUsersInRoleAsync(IdentityRoles.Admin))
-            .ReturnsAsync((IList<ApplicationUser>)new List<ApplicationUser> { user });
+        _userQuery
+            .Setup(x => x.CountActiveAdminsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
 
         var result = await _service.DeactivateUserAsync(userId);
 
@@ -720,13 +720,9 @@ public class UserManagementServiceTests
         _userManager
             .Setup(x => x.GetRolesAsync(user))
             .ReturnsAsync(new List<string> { IdentityRoles.Admin });
-        _userManager
-            .Setup(x => x.GetUsersInRoleAsync(IdentityRoles.Admin))
-            .ReturnsAsync((IList<ApplicationUser>)new List<ApplicationUser>
-            {
-                user,
-                anotherAdmin
-            });
+        _userQuery
+            .Setup(x => x.CountActiveAdminsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(2);
         _userManager
             .Setup(x => x.UpdateAsync(user))
             .ReturnsAsync(IdentityResult.Success);

@@ -43,4 +43,24 @@ public sealed class EfIdentityUserQuery : IIdentityUserQuery
                 user => user.Id == userId,
                 cancellationToken);
     }
+
+    public Task<int> CountActiveAdminsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        // Use a scalar database query, not tracked Identity entities. A user
+        // loaded before acquiring the admin lock can otherwise remain stale in
+        // the DbContext identity map after another request commits a deactivation.
+        var adminRoleName = IdentityRoles.Admin.ToUpperInvariant();
+
+        return _dbContext.Users
+            .Where(user => user.IsActive)
+            .CountAsync(
+                user => _dbContext.UserRoles.Any(userRole =>
+                    userRole.UserId == user.Id &&
+                    _dbContext.Roles.Any(role =>
+                        role.Id == userRole.RoleId &&
+                        role.IsActive &&
+                        role.NormalizedName == adminRoleName)),
+                cancellationToken);
+    }
 }

@@ -10,4 +10,7 @@ public interface IIdentityUserQuery
     Task<ApplicationUser?> FindIncludingDeletedAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
+
+    Task<int> CountActiveAdminsAsync(
+        CancellationToken cancellationToken = default);
 }

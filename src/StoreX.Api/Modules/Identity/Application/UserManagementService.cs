@@ -644,8 +644,8 @@ public sealed class UserManagementService
         if (!roles.Contains(IdentityRoles.Admin))
             return false;
 
-        var admins = await _userManager.GetUsersInRoleAsync(IdentityRoles.Admin);
-        return admins.Count(admin => admin.IsActive) <= 1;
+        var activeAdminCount = await _userQuery.CountActiveAdminsAsync();
+        return activeAdminCount <= 1;
     }
 
     private async Task<Error?> ValidateBranchAssignmentAsync(
