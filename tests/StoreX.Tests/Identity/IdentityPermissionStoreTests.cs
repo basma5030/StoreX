@@ -103,7 +103,7 @@ public sealed class IdentityPermissionStoreTests
         context.RolePermissions.Add(new RolePermission { RoleId = role.Id, PermissionId = permission.Id });
         await context.SaveChangesAsync();
 
-        Assert.False(await new EfIdentityPermissionStore(context)
+        Assert.False(await CreateStore(context, permission.Code)
             .HasPermissionAsync(employee.Id, permission.Code));
     }
 
