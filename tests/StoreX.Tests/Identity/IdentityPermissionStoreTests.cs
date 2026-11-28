@@ -125,10 +125,9 @@ public sealed class IdentityPermissionStoreTests
         context.RolePermissions.Add(new RolePermission { RoleId = role.Id, PermissionId = permission.Id });
         await context.SaveChangesAsync();
 
-        Assert.True(await new EfIdentityPermissionStore(context)
+        Assert.True(await CreateStore(context, permission.Code)
             .HasPermissionAsync(employee.Id, permission.Code));
     }
-
 
     [Fact]
     public async Task HasPermissionAsync_WhenPermissionIsStale_ShouldDenyAdminAndEmployee()
