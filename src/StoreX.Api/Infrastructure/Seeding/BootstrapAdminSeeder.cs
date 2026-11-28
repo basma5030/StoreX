@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Shared;
 
@@ -14,15 +15,18 @@ public sealed class BootstrapAdminSeeder : IStoreXSeeder
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IConfiguration _configuration;
     private readonly IClock _clock;
+    private readonly IIdentityTransaction _identityTransaction;
 
     public BootstrapAdminSeeder(
         UserManager<ApplicationUser> userManager,
         IConfiguration configuration,
-        IClock clock)
+        IClock clock,
+        IIdentityTransaction identityTransaction)
     {
         _userManager = userManager;
         _configuration = configuration;
         _clock = clock;
+        _identityTransaction = identityTransaction;
     }
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
@@ -42,6 +46,11 @@ public sealed class BootstrapAdminSeeder : IStoreXSeeder
             throw new InvalidOperationException(
                 "Bootstrap admin configuration is incomplete. Configure UserName, Email, DisplayName, and Password.");
         }
+
+        // Serialize first-admin provisioning across concurrent application startups.
+        await using var transaction = await _identityTransaction.BeginAsync(
+            System.Data.IsolationLevel.Serializable,
+            cancellationToken);
 
         var hasAnyUser = await _userManager.Users
             .IgnoreQueryFilters()
@@ -75,8 +84,6 @@ public sealed class BootstrapAdminSeeder : IStoreXSeeder
         var roleResult = await _userManager.AddToRoleAsync(admin, IdentityRoles.Admin);
         if (!roleResult.Succeeded)
         {
-            await _userManager.DeleteAsync(admin);
-
             var errors = string.Join(
                 "; ",
                 roleResult.Errors.Select(error => error.Description));
@@ -84,5 +91,7 @@ public sealed class BootstrapAdminSeeder : IStoreXSeeder
             throw new InvalidOperationException(
                 $"Failed to assign the Admin role to the bootstrap administrator: {errors}");
         }
+
+        await transaction.CommitAsync(cancellationToken);
     }
 }
