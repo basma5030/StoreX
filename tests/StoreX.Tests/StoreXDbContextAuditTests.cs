@@ -230,6 +230,49 @@ public class StoreXDbContextAuditTests
                 .GetProperty(nameof(RolePermission.PermissionId))
                 .GetGuid());
     }
+    [Fact]
+    public void SaveChanges_WhenAddingIdentityUserToken_ShouldNotAuditTokenValue()
+    {
+        var userId = Guid.NewGuid();
+        var clock = new TestClock(
+            new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc));
+        var currentUser = new TestCurrentUser(userId);
+
+        using var context = CreateContext(clock, currentUser);
+
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "audit-user",
+            NormalizedUserName = "AUDIT-USER",
+            DisplayName = "Audit User",
+            Email = "audit@storex.test",
+            NormalizedEmail = "AUDIT@STOREX.TEST"
+        };
+
+        context.Users.Add(user);
+        context.SaveChanges();
+
+        const string authenticatorSecret = "sensitive-authenticator-key";
+
+        context.UserTokens.Add(new Microsoft.AspNetCore.Identity.IdentityUserToken<Guid>
+        {
+            UserId = userId,
+            LoginProvider = "TestProvider",
+            Name = "AuthenticatorKey",
+            Value = authenticatorSecret
+        });
+
+        context.SaveChanges();
+
+        var tokenAudit = Assert.Single(
+            context.AuditLogs,
+            log => log.EntityName == nameof(Microsoft.AspNetCore.Identity.IdentityUserToken<Guid>));
+
+        Assert.DoesNotContain(authenticatorSecret, tokenAudit.NewValues);
+        Assert.Contains("AuthenticatorKey", tokenAudit.NewValues);
+    }
+
     private static StoreXDbContext CreateContext(
         TestClock clock,
         TestCurrentUser currentUser)
