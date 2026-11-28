@@ -29,6 +29,21 @@ public sealed class EfRefreshTokenStore : IRefreshTokenStore
                 cancellationToken);
     }
 
+    public Task<RefreshToken?> FindByHashForUpdateAsync(
+        string tokenHash,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_dbContext.Database.IsSqlServer())
+            return FindByHashAsync(tokenHash, cancellationToken);
+
+        // UPDLOCK serializes concurrent refresh attempts on the same token
+        // before either request can rotate it.
+        return _dbContext.RefreshTokens
+            .FromSqlInterpolated(
+                $"SELECT * FROM [identity].[RefreshTokens] WITH (UPDLOCK, ROWLOCK) WHERE [TokenHash] = {tokenHash}")
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<RefreshToken>> GetUnrevokedByUserIdAsync(
         Guid userId,
         CancellationToken cancellationToken = default)

@@ -10,6 +10,10 @@ public interface IRefreshTokenStore
         string tokenHash,
         CancellationToken cancellationToken = default);
 
+    Task<RefreshToken?> FindByHashForUpdateAsync(
+        string tokenHash,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<RefreshToken>> GetUnrevokedByUserIdAsync(
         Guid userId,
         CancellationToken cancellationToken = default);

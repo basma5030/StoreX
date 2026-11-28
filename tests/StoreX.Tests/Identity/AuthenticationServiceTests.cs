@@ -45,6 +45,12 @@ public class AuthenticationServiceTests
             NullLogger<UserManager<ApplicationUser>>.Instance);
 
         _refreshTokenStore = new Mock<IRefreshTokenStore>();
+        _refreshTokenStore
+            .Setup(x => x.FindByHashForUpdateAsync(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((string hash, CancellationToken cancellationToken) =>
+                _refreshTokenStore.Object.FindByHashAsync(hash, cancellationToken));
         _identityTransaction = new Mock<IIdentityTransaction>();
         _transactionScope = new Mock<IIdentityTransactionScope>();
         _branchLookup = new Mock<IBranchLookup>();

@@ -174,7 +174,7 @@ public sealed class AuthenticationService
             await _identityTransaction.BeginAsync(
                 IsolationLevel.Serializable);
 
-        var storedToken = await _refreshTokenStore.FindByHashAsync(tokenHash);
+        var storedToken = await _refreshTokenStore.FindByHashForUpdateAsync(tokenHash);
 
         if (storedToken is null)
         {
