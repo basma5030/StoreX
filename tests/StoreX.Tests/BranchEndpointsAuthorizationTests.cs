@@ -35,6 +35,26 @@ public sealed class BranchEndpointsAuthorizationTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("POST", "/api/branches")]
+    [InlineData("GET", "/api/branches")]
+    [InlineData("GET", "/api/branches/00000000-0000-0000-0000-000000000001")]
+    [InlineData("PUT", "/api/branches/00000000-0000-0000-0000-000000000001")]
+    [InlineData("PATCH", "/api/branches/00000000-0000-0000-0000-000000000001/status")]
+    [InlineData("DELETE", "/api/branches/00000000-0000-0000-0000-000000000001")]
+    public async Task EveryBranchEndpoint_ShouldRequireItsSpecificPermission(
+        string method,
+        string path)
+    {
+        using var factory = new StoreXApiFactory();
+        using var client = await CreateEmployeeClientAsync(factory);
+
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     private static async Task<HttpClient> CreateEmployeeClientAsync(
         StoreXApiFactory factory)
     {

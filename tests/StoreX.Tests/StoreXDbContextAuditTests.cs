@@ -275,6 +275,60 @@ public class StoreXDbContextAuditTests
         Assert.Null(tokenAudit.NewValues);
     }
 
+    [Fact]
+    public void SaveChanges_WhenAddingIdentityUserAndRefreshToken_ShouldRedactCredentialsFromAudit()
+    {
+        var userId = Guid.NewGuid();
+        var clock = new TestClock(
+            new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc));
+        var currentUser = new TestCurrentUser(userId);
+
+        using var context = CreateContext(clock, currentUser);
+
+        const string passwordHash = "sensitive-password-hash";
+        const string securityStamp = "sensitive-security-stamp";
+        const string refreshTokenHash = "sensitive-refresh-token-hash";
+
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            UserName = "redaction-user",
+            NormalizedUserName = "REDACTION-USER",
+            Email = "redaction@storex.test",
+            NormalizedEmail = "REDACTION@STOREX.TEST",
+            DisplayName = "Redaction User",
+            PasswordHash = passwordHash,
+            SecurityStamp = securityStamp
+        };
+
+        context.Users.Add(user);
+        context.SaveChanges();
+
+        context.RefreshTokens.Add(new RefreshToken
+        {
+            UserId = userId,
+            User = user,
+            TokenHash = refreshTokenHash,
+            CreatedAtUtc = clock.UtcNow,
+            ExpiresAtUtc = clock.UtcNow.AddDays(7)
+        });
+        context.SaveChanges();
+
+        var userAudit = Assert.Single(
+            context.AuditLogs,
+            log => log.EntityName == nameof(ApplicationUser));
+        var refreshTokenAudit = Assert.Single(
+            context.AuditLogs,
+            log => log.EntityName == nameof(RefreshToken));
+
+        Assert.DoesNotContain(passwordHash, userAudit.NewValues ?? string.Empty);
+        Assert.DoesNotContain(securityStamp, userAudit.NewValues ?? string.Empty);
+        Assert.DoesNotContain(refreshTokenHash, refreshTokenAudit.NewValues ?? string.Empty);
+        Assert.DoesNotContain("PasswordHash", userAudit.NewValues ?? string.Empty);
+        Assert.DoesNotContain("SecurityStamp", userAudit.NewValues ?? string.Empty);
+        Assert.DoesNotContain("TokenHash", refreshTokenAudit.NewValues ?? string.Empty);
+    }
+
     private static StoreXDbContext CreateContext(
         TestClock clock,
         TestCurrentUser currentUser)

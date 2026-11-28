@@ -119,6 +119,11 @@ public sealed class UserManagementService
         if (branchError is not null)
             return Result<UserResponse>.Failure(branchError);
 
+        var branchChanged = user.BranchId != request.BranchId;
+        await using var transaction = branchChanged
+            ? await _identityTransaction.BeginAsync()
+            : null;
+
         user.DisplayName = request.DisplayName;
         user.Email = request.Email;
         user.BranchId = request.BranchId;
@@ -136,6 +141,12 @@ public sealed class UserManagementService
 
             return Result<UserResponse>.Failure(
                 new Error("Identity.UserUpdateFailed", description));
+        }
+
+        if (branchChanged)
+        {
+            await RevokeActiveRefreshTokensAsync(userId);
+            await transaction!.CommitAsync();
         }
 
         return Result<UserResponse>.Success(
@@ -410,6 +421,8 @@ public sealed class UserManagementService
             return Result.Success();
         }
 
+        await using var transaction = await _identityTransaction.BeginAsync();
+
         var result = await _userManager.AddToRoleAsync(user, roleName);
 
         if (!result.Succeeded)
@@ -429,6 +442,9 @@ public sealed class UserManagementService
                     "Identity.RoleAssignmentFailed",
                     string.Join(", ", stampUpdate.Errors.Select(error => error.Description))));
         }
+
+        await RevokeActiveRefreshTokensAsync(userId);
+        await transaction.CommitAsync();
 
         return Result.Success();
     }
@@ -501,9 +517,13 @@ public sealed class UserManagementService
                         string.Join(", ", adminStampUpdate.Errors.Select(error => error.Description))));
             }
 
+            await RevokeActiveRefreshTokensAsync(userId);
             await transaction.CommitAsync();
             return Result.Success();
         }
+
+        await using var roleRemovalTransaction =
+            await _identityTransaction.BeginAsync();
 
         var result = await _userManager.RemoveFromRoleAsync(user, roleName);
 
@@ -524,6 +544,9 @@ public sealed class UserManagementService
                     "Identity.RoleRemovalFailed",
                     string.Join(", ", regularStampUpdate.Errors.Select(error => error.Description))));
         }
+
+        await RevokeActiveRefreshTokensAsync(userId);
+        await roleRemovalTransaction.CommitAsync();
 
         return Result.Success();
     }
@@ -635,6 +658,18 @@ public sealed class UserManagementService
         Guid roleId)
     {
         return await _permissionStore.GetByRoleIdAsync(roleId);
+    }
+
+    private async Task RevokeActiveRefreshTokensAsync(Guid userId)
+    {
+        var tokens = await _refreshTokenStore.GetUnrevokedByUserIdAsync(userId);
+        var revokedAtUtc = _clock.UtcNow;
+
+        foreach (var token in tokens)
+            token.RevokedAtUtc = revokedAtUtc;
+
+        if (tokens.Count > 0)
+            await _refreshTokenStore.SaveChangesAsync();
     }
 
     private async Task<bool> IsLastActiveAdminAsync(ApplicationUser user)
