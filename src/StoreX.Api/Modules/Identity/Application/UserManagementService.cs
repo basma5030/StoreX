@@ -521,6 +521,17 @@ public sealed class UserManagementService
                 new Error("Identity.RoleInactive", "Cannot assign permissions to an inactive role."));
         }
 
+        if (string.Equals(
+                role.Name,
+                IdentityRoles.Admin,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return Result.Failure(
+                new Error(
+                    "Identity.CannotModifyAdminPermissions",
+                    "The Admin role automatically receives every system permission."));
+        }
+
         var permission = await _permissionStore.GetByIdAsync(permissionId);
 
         if (permission is null)

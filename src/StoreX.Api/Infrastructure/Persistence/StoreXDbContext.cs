@@ -58,6 +58,14 @@ public sealed class StoreXDbContext
         modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(StoreXDbContext).Assembly);
 
+        // Keep optional branch assignments referentially consistent while
+        // keeping the Organization module independent from Identity.
+        modelBuilder.Entity<ApplicationUser>()
+            .HasOne<Branch>()
+            .WithMany()
+            .HasForeignKey(user => user.BranchId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         // Apply a global soft-delete filter to applicable entities.
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {

@@ -39,12 +39,34 @@ public sealed class EfIdentityPermissionStore : IIdentityPermissionStore
         string permissionCode,
         CancellationToken cancellationToken = default)
     {
-        var isActiveUser = await _dbContext.Users
+        var user = await _dbContext.Users
+            .Where(user => user.Id == userId && user.IsActive)
+            .Select(user => new { user.BranchId })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (user is null)
+            return false;
+
+        // Revalidate branch state on every authorized request so an existing
+        // access token cannot keep operating on a deactivated/archived branch.
+        if (user.BranchId.HasValue)
+        {
+            var hasActiveBranch = await _dbContext.Branches
+                .AnyAsync(
+                    branch => branch.Id == user.BranchId.Value && branch.IsActive,
+                    cancellationToken);
+
+            if (!hasActiveBranch)
+                return false;
+        }
+
+        // Admin gets every registered system permission, not arbitrary policy names.
+        var isRegisteredPermission = await _dbContext.Permissions
             .AnyAsync(
-                user => user.Id == userId && user.IsActive,
+                permission => permission.Code == permissionCode,
                 cancellationToken);
 
-        if (!isActiveUser)
+        if (!isRegisteredPermission)
             return false;
 
         // Admin is a system-wide role: its permissions are implicit and cannot

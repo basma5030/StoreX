@@ -458,6 +458,27 @@ public class UserManagementServiceTests
     }
 
     [Fact]
+    public async Task AssignPermissionToRoleAsync_WhenAdminRoleIsTarget_ShouldFail()
+    {
+        var roleId = Guid.NewGuid();
+        var adminRole = new ApplicationRole(IdentityRoles.Admin)
+        {
+            Id = roleId,
+            IsActive = true
+        };
+        _roleManager
+            .Setup(x => x.FindByIdAsync(roleId.ToString()))
+            .ReturnsAsync(adminRole);
+
+        var result = await _service.AssignPermissionToRoleAsync(roleId, Guid.NewGuid());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.CannotModifyAdminPermissions", result.Error.Code);
+        _permissionStore.Verify(x => x.AddToRole(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
+        _permissionStore.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task RemovePermissionFromRoleAsync_WhenNotAssigned_ShouldFailWithoutRemoving()
     {
         var roleId = Guid.NewGuid();
