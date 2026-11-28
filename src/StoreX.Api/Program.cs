@@ -51,14 +51,14 @@ if (string.IsNullOrWhiteSpace(jwtIssuer) ||
         "JWT Issuer and Audience must both be configured.");
 }
 
-if (!int.TryParse(jwtConfiguration["ExpirationInMinutes"], out var jwtExpirationMinutes) ||
+if (!int.TryParse(jwtConfiguration["ExpirationInMinutes"] ?? "60", out var jwtExpirationMinutes) ||
     jwtExpirationMinutes <= 0)
 {
     throw new InvalidOperationException(
         "JWT ExpirationInMinutes must be a positive integer.");
 }
 
-if (!int.TryParse(jwtConfiguration["RefreshTokenExpirationInDays"], out var refreshTokenExpirationDays) ||
+if (!int.TryParse(jwtConfiguration["RefreshTokenExpirationInDays"] ?? "7", out var refreshTokenExpirationDays) ||
     refreshTokenExpirationDays <= 0)
 {
     throw new InvalidOperationException(
