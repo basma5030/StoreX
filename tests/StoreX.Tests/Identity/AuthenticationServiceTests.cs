@@ -243,6 +243,10 @@ public class AuthenticationServiceTests
             .ReturnsAsync(user);
 
         _userManager
+            .Setup(x => x.IsLockedOutAsync(user))
+            .ReturnsAsync(false);
+
+        _userManager
             .Setup(x => x.CheckPasswordAsync(user, "wrong-password"))
             .ReturnsAsync(false);
 
@@ -252,9 +256,62 @@ public class AuthenticationServiceTests
         Assert.True(result.IsFailure);
         Assert.Equal("Auth.InvalidCredentials", result.Error.Code);
 
+        _userManager.Verify(x => x.AccessFailedAsync(user), Times.Once);
+        _userManager.Verify(
+            x => x.ResetAccessFailedCountAsync(It.IsAny<ApplicationUser>()),
+            Times.Never);
         _refreshTokenStore.Verify(
             x => x.Add(It.IsAny<RefreshToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task LoginAsync_WhenUserIsLockedOut_ShouldFailWithoutCheckingPassword()
+    {
+        var user = CreateUser();
+
+        _userManager
+            .Setup(x => x.FindByNameAsync("alice"))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.IsLockedOutAsync(user))
+            .ReturnsAsync(true);
+
+        var result = await _service.LoginAsync(
+            new LoginRequest("alice", "correct-password"));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Auth.InvalidCredentials", result.Error.Code);
+        _userManager.Verify(
+            x => x.CheckPasswordAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()),
+            Times.Never);
+        _userManager.Verify(x => x.AccessFailedAsync(It.IsAny<ApplicationUser>()), Times.Never);
+        _refreshTokenStore.Verify(x => x.Add(It.IsAny<RefreshToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task LoginAsync_WithValidCredentials_ShouldResetFailedAccessCount()
+    {
+        var user = CreateUser();
+
+        _userManager
+            .Setup(x => x.FindByNameAsync("alice"))
+            .ReturnsAsync(user);
+        _userManager
+            .Setup(x => x.IsLockedOutAsync(user))
+            .ReturnsAsync(false);
+        _userManager
+            .Setup(x => x.CheckPasswordAsync(user, "correct-password"))
+            .ReturnsAsync(true);
+        _userManager
+            .Setup(x => x.GetRolesAsync(user))
+            .ReturnsAsync(new List<string> { IdentityRoles.Admin });
+
+        var result = await _service.LoginAsync(
+            new LoginRequest("alice", "correct-password"));
+
+        Assert.True(result.IsSuccess);
+        _userManager.Verify(x => x.ResetAccessFailedCountAsync(user), Times.Once);
     }
 
     [Fact]
