@@ -53,7 +53,7 @@ public sealed class UserManagementService
         var email = request.Email?.Trim();
         var password = request.Password;
         if (string.IsNullOrWhiteSpace(userName) || userName.Length > 256 ||
-            string.IsNullOrWhiteSpace(email) ||
+            string.IsNullOrWhiteSpace(email) || email.Length > 256 ||
             !MailAddress.TryCreate(email, out var parsedEmail) ||
             !string.Equals(parsedEmail.Address, email, StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(password))
@@ -150,7 +150,7 @@ public sealed class UserManagementService
         }
 
         var email = request.Email?.Trim();
-        if (string.IsNullOrWhiteSpace(email) ||
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 256 ||
             !MailAddress.TryCreate(email, out var parsedEmail) ||
             !string.Equals(parsedEmail.Address, email, StringComparison.OrdinalIgnoreCase))
         {
