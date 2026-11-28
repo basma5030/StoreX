@@ -262,6 +262,37 @@ public class UserManagementServiceTests
             Times.Never);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task UpdateUserAsync_WithBlankDisplayName_ShouldFailBeforeLoadingUser(
+        string displayName)
+    {
+        var result = await _service.UpdateUserAsync(
+            Guid.NewGuid(),
+            new UpdateUserRequest(displayName, "test@example.com", null));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.InvalidDisplayName", result.Error.Code);
+        _userManager.Verify(
+            x => x.FindByIdAsync(It.IsAny<string>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateUserAsync_WithDisplayNameLongerThan150Characters_ShouldFail()
+    {
+        var result = await _service.UpdateUserAsync(
+            Guid.NewGuid(),
+            new UpdateUserRequest(new string('A', 151), "test@example.com", null));
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.InvalidDisplayName", result.Error.Code);
+        _userManager.Verify(
+            x => x.FindByIdAsync(It.IsAny<string>()),
+            Times.Never);
+    }
+
     [Fact]
     public async Task CreateUserAsync_WithActiveBranch_ShouldCreateUser()
     {
