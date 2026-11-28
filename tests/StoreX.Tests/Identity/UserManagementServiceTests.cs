@@ -313,6 +313,70 @@ public class UserManagementServiceTests
             Times.Once);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("A")]
+    public async Task CreateUserAsync_WithInvalidDisplayName_ShouldFail(string displayName)
+    {
+        var request = new CreateUserRequest(
+            "testuser",
+            displayName,
+            "test@example.com",
+            "StrongPassword123!",
+            null);
+
+        var result = await _service.CreateUserAsync(request);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.InvalidDisplayName", result.Error.Code);
+        _userManager.Verify(
+            x => x.CreateAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateUserAsync_WithDisplayNameLongerThan150Characters_ShouldFail()
+    {
+        var request = new CreateUserRequest(
+            "testuser",
+            new string('A', 151),
+            "test@example.com",
+            "StrongPassword123!",
+            null);
+
+        var result = await _service.CreateUserAsync(request);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.InvalidDisplayName", result.Error.Code);
+        _userManager.Verify(
+            x => x.CreateAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateUserAsync_ShouldTrimDisplayNameBeforePersistence()
+    {
+        ApplicationUser? createdUser = null;
+        _userManager
+            .Setup(x => x.CreateAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()))
+            .Callback<ApplicationUser, string>((user, _) => createdUser = user)
+            .ReturnsAsync(IdentityResult.Success);
+
+        var result = await _service.CreateUserAsync(
+            new CreateUserRequest(
+                "testuser",
+                "  Test User  ",
+                "test@example.com",
+                "StrongPassword123!",
+                null));
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(createdUser);
+        Assert.Equal("Test User", createdUser.DisplayName);
+        Assert.Equal("Test User", result.Value!.DisplayName);
+    }
+
     [Fact]
     public async Task CreateUserAsync_WithNonExistingBranch_ShouldFail()
     {
