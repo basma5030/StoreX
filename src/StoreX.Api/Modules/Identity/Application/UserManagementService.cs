@@ -201,6 +201,14 @@ public sealed class UserManagementService
                 new Error("Identity.UserNotFound", "User was not found."));
         }
 
+        accessError = await ValidateTargetUserAccessAsync(user);
+        if (accessError is not null)
+            return Result.Failure(accessError);
+
+        accessError = await ValidateTargetUserAccessAsync(user);
+        if (accessError is not null)
+            return Result.Failure(accessError);
+
         if (await IsLastActiveAdminAsync(user))
         {
             return Result.Failure(
@@ -422,6 +430,13 @@ public sealed class UserManagementService
                 new Error("Identity.InvalidRole", "Invalid role name."));
         }
 
+        if (roleName == IdentityRoles.Admin && !await IsCurrentUserAdminAsync())
+        {
+            return Result.Failure(new Error(
+                "Identity.AdminRoleAssignmentDenied",
+                "Only an administrator can assign the Admin role."));
+        }
+
         var role = await _roleManager.FindByNameAsync(roleName);
 
         if (role is null)
@@ -505,6 +520,14 @@ public sealed class UserManagementService
             return Result.Failure(
                 new Error("Identity.InvalidRole", "Invalid role name."));
         }
+
+        if (roleName == IdentityRoles.Admin && !await IsCurrentUserAdminAsync())
+        {
+            return Result.Failure(new Error(
+                "Identity.AdminRoleRemovalDenied",
+                "Only an administrator can remove the Admin role."));
+        }
+
         if (!await _userManager.IsInRoleAsync(user, roleName))
             return Result.Success();
 
