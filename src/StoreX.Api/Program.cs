@@ -32,39 +32,6 @@ using StoreX.Api.Shared.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Fail fast when JWT settings are missing or unsafe for HMAC-SHA256.
-var jwtConfiguration = builder.Configuration.GetSection("Jwt");
-var jwtSecretKey = jwtConfiguration["SecretKey"];
-var jwtIssuer = jwtConfiguration["Issuer"];
-var jwtAudience = jwtConfiguration["Audience"];
-if (string.IsNullOrWhiteSpace(jwtSecretKey) ||
-    Encoding.UTF8.GetByteCount(jwtSecretKey) < 32)
-{
-    throw new InvalidOperationException(
-        "JWT SecretKey must contain at least 32 UTF-8 bytes.");
-}
-
-if (string.IsNullOrWhiteSpace(jwtIssuer) ||
-    string.IsNullOrWhiteSpace(jwtAudience))
-{
-    throw new InvalidOperationException(
-        "JWT Issuer and Audience must both be configured.");
-}
-
-if (!int.TryParse(jwtConfiguration["ExpirationInMinutes"] ?? "60", out var jwtExpirationMinutes) ||
-    jwtExpirationMinutes <= 0)
-{
-    throw new InvalidOperationException(
-        "JWT ExpirationInMinutes must be a positive integer.");
-}
-
-if (!int.TryParse(jwtConfiguration["RefreshTokenExpirationInDays"] ?? "7", out var refreshTokenExpirationDays) ||
-    refreshTokenExpirationDays <= 0)
-{
-    throw new InvalidOperationException(
-        "JWT RefreshTokenExpirationInDays must be a positive integer.");
-}
-
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
@@ -92,8 +59,37 @@ builder.Services
     .Configure<IConfiguration>((options, configuration) =>
     {
         var jwtSettings = configuration.GetSection("Jwt");
-        var secretKey = jwtSettings["SecretKey"]
-            ?? throw new InvalidOperationException("JWT SecretKey is missing.");
+        var secretKey = jwtSettings["SecretKey"];
+        var issuer = jwtSettings["Issuer"];
+        var audience = jwtSettings["Audience"];
+
+        if (string.IsNullOrWhiteSpace(secretKey) ||
+            Encoding.UTF8.GetByteCount(secretKey) < 32)
+        {
+            throw new InvalidOperationException(
+                "JWT SecretKey must contain at least 32 UTF-8 bytes.");
+        }
+
+        if (string.IsNullOrWhiteSpace(issuer) ||
+            string.IsNullOrWhiteSpace(audience))
+        {
+            throw new InvalidOperationException(
+                "JWT Issuer and Audience must both be configured.");
+        }
+
+        if (!int.TryParse(jwtSettings["ExpirationInMinutes"] ?? "60", out var expirationMinutes) ||
+            expirationMinutes <= 0)
+        {
+            throw new InvalidOperationException(
+                "JWT ExpirationInMinutes must be a positive integer.");
+        }
+
+        if (!int.TryParse(jwtSettings["RefreshTokenExpirationInDays"] ?? "7", out var refreshExpirationDays) ||
+            refreshExpirationDays <= 0)
+        {
+            throw new InvalidOperationException(
+                "JWT RefreshTokenExpirationInDays must be a positive integer.");
+        }
 
         options.TokenValidationParameters = new TokenValidationParameters
         {
@@ -101,8 +97,8 @@ builder.Services
             ValidateAudience = true,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            ValidIssuer = jwtSettings["Issuer"],
-            ValidAudience = jwtSettings["Audience"],
+            ValidIssuer = issuer,
+            ValidAudience = audience,
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(secretKey))
         };
@@ -192,7 +188,8 @@ builder.Services
                 }
             }
         };
-    });
+    })
+    .ValidateOnStart();
 builder.Services.AddScoped<IAuthorizationHandler, PermissionAuthorizationHandler>();
 
 builder.Services.AddAuthorization(options =>
