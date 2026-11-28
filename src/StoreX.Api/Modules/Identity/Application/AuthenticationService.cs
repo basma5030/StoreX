@@ -52,6 +52,18 @@ public sealed class AuthenticationService
                 new Error("Auth.InvalidCredentials", "Invalid username or password."));
         }
 
+        // LockoutEnabled is persisted per user. Enable it for accounts created
+        // before the lockout policy was introduced, not only for new accounts.
+        if (!await _userManager.GetLockoutEnabledAsync(user))
+        {
+            var lockoutResult = await _userManager.SetLockoutEnabledAsync(user, true);
+            if (!lockoutResult.Succeeded)
+            {
+                return Result<ApplicationUser>.Failure(
+                    new Error("Auth.InvalidCredentials", "Invalid username or password."));
+            }
+        }
+
         if (await _userManager.IsLockedOutAsync(user))
         {
             return Result<ApplicationUser>.Failure(
