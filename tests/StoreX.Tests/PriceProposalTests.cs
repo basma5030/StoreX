@@ -54,7 +54,7 @@ public class PriceProposalTests
         proposal.AddLine(Guid.NewGuid(), 9999999999999999.99m);
 
         Assert.Single(proposal.Lines);
-        Assert.Equal(9999999999999999.99m, proposal.Lines[0].ProposedAmount);
+        Assert.Equal(9999999999999999.99m, Assert.Single(proposal.Lines).ProposedAmount);
     }
 
     [Fact]
