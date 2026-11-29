@@ -9,10 +9,12 @@ namespace StoreX.Api.Modules.Catalog.Application;
 public sealed class PriceProposalService : IPriceProposalService
 {
     private readonly StoreXDbContext _dbContext;
+    private readonly IClock _clock;
 
-    public PriceProposalService(StoreXDbContext dbContext)
+    public PriceProposalService(StoreXDbContext dbContext, IClock clock)
     {
         _dbContext = dbContext;
+        _clock = clock;
     }
 
     public async Task<Result<PriceProposalResponse>> CreateAsync(
@@ -108,7 +110,7 @@ public sealed class PriceProposalService : IPriceProposalService
         {
             proposal.Approve();
 
-            var now = DateTime.UtcNow;
+            var now = _clock.UtcNow;
 
             foreach (var line in proposal.Lines)
             {
