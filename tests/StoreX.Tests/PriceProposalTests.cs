@@ -32,6 +32,31 @@ public class PriceProposalTests
         Assert.Equal(itemId, proposal.Lines.First().ItemId);
     }
 
+    [Theory]
+    [InlineData(1.001)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(10000000000000000.00)]
+    public void AddLine_ShouldRejectInvalidAmount(decimal amount)
+    {
+        var proposal = new PriceProposal();
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => proposal.AddLine(Guid.NewGuid(), amount));
+        Assert.Empty(proposal.Lines);
+    }
+
+    [Fact]
+    public void AddLine_ShouldAcceptMaximumSqlDecimal18Scale2Amount()
+    {
+        var proposal = new PriceProposal();
+
+        proposal.AddLine(Guid.NewGuid(), 9999999999999999.99m);
+
+        Assert.Single(proposal.Lines);
+        Assert.Equal(9999999999999999.99m, proposal.Lines[0].ProposedAmount);
+    }
+
     [Fact]
     public void AddLine_ShouldThrow_WhenItemIsDuplicated()
     {
