@@ -31,26 +31,16 @@ public sealed class PriceProposal : AuditableEntity
     {
         EnsureHasLines();
 
-        if (Status != PriceProposalStatus.Pending && Status != PriceProposalStatus.PartiallyApproved)
-            throw new InvalidOperationException("Only pending or partially approved proposals can be approved.");
+        if (Status != PriceProposalStatus.Pending)
+            throw new InvalidOperationException("Only pending proposals can be approved.");
 
         Status = PriceProposalStatus.Approved;
     }
 
-    public void PartiallyApprove()
-    {
-        EnsureHasLines();
-
-        if (Status != PriceProposalStatus.Pending)
-            throw new InvalidOperationException("Only pending proposals can be partially approved.");
-
-        Status = PriceProposalStatus.PartiallyApproved;
-    }
-
     public void Reject()
     {
-        if (Status != PriceProposalStatus.Pending && Status != PriceProposalStatus.PartiallyApproved)
-            throw new InvalidOperationException("Only pending or partially approved proposals can be rejected.");
+        if (Status != PriceProposalStatus.Pending)
+            throw new InvalidOperationException("Only pending proposals can be rejected.");
 
         Status = PriceProposalStatus.Rejected;
     }

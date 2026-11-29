@@ -12,6 +12,15 @@ public class PriceProposalTests
     }
 
     [Fact]
+    public void StatusValues_ShouldRemainCompatibleWithPersistedValues()
+    {
+        Assert.Equal(0, (int)PriceProposalStatus.Pending);
+        Assert.Equal(2, (int)PriceProposalStatus.Approved);
+        Assert.Equal(3, (int)PriceProposalStatus.Rejected);
+        Assert.Equal(4, (int)PriceProposalStatus.Cancelled);
+    }
+
+    [Fact]
     public void AddLine_ShouldAddLineSuccessfully()
     {
         var proposal = new PriceProposal();
@@ -56,25 +65,6 @@ public class PriceProposalTests
     }
 
     [Fact]
-    public void PartiallyApprove_ShouldChangeStatus_WhenProposalHasLines()
-    {
-        var proposal = CreateProposalWithLine();
-
-        proposal.PartiallyApprove();
-
-        Assert.Equal(PriceProposalStatus.PartiallyApproved, proposal.Status);
-    }
-
-    [Fact]
-    public void PartiallyApprove_ShouldThrow_WhenProposalHasNoLines()
-    {
-        var proposal = new PriceProposal();
-
-        Assert.Throws<InvalidOperationException>(() => proposal.PartiallyApprove());
-        Assert.Equal(PriceProposalStatus.Pending, proposal.Status);
-    }
-
-    [Fact]
     public void Reject_ShouldChangeStatusToRejected()
     {
         var proposal = new PriceProposal();
@@ -85,14 +75,23 @@ public class PriceProposalTests
     }
 
     [Fact]
-    public void Reject_ShouldAllowPartiallyApprovedProposal()
+    public void Reject_ShouldThrow_WhenProposalIsAlreadyApproved()
     {
         var proposal = CreateProposalWithLine();
-        proposal.PartiallyApprove();
+        proposal.Approve();
 
-        proposal.Reject();
+        Assert.Throws<InvalidOperationException>(() => proposal.Reject());
+        Assert.Equal(PriceProposalStatus.Approved, proposal.Status);
+    }
 
-        Assert.Equal(PriceProposalStatus.Rejected, proposal.Status);
+    [Fact]
+    public void Reject_ShouldThrow_WhenProposalIsAlreadyCancelled()
+    {
+        var proposal = CreateProposalWithLine();
+        proposal.Cancel();
+
+        Assert.Throws<InvalidOperationException>(() => proposal.Reject());
+        Assert.Equal(PriceProposalStatus.Cancelled, proposal.Status);
     }
 
     [Theory]
@@ -140,13 +139,13 @@ public class PriceProposalTests
     }
 
     [Fact]
-    public void Cancel_ShouldThrow_WhenProposalIsPartiallyApproved()
+    public void Cancel_ShouldThrow_WhenProposalIsAlreadyRejected()
     {
         var proposal = CreateProposalWithLine();
-        proposal.PartiallyApprove();
+        proposal.Reject();
 
         Assert.Throws<InvalidOperationException>(() => proposal.Cancel());
-        Assert.Equal(PriceProposalStatus.PartiallyApproved, proposal.Status);
+        Assert.Equal(PriceProposalStatus.Rejected, proposal.Status);
     }
 
     private static PriceProposal CreateProposalWithLine()
