@@ -86,6 +86,34 @@ public sealed class CatalogValidationIntegrationTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData(1.001)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(10000000000000000.00)]
+    public async Task CreatePriceProposal_WhenAmountHasInvalidPrecisionOrRange_ShouldReturnBadRequest(decimal amount)
+    {
+        using var factory = new StoreXApiFactory();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
+        var itemId = await SeedItemAsync(factory);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/price-proposals",
+            new
+            {
+                Lines = new[]
+                {
+                    new
+                    {
+                        ItemId = itemId,
+                        ProposedAmount = amount
+                    }
+                }
+            });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact]
     public async Task GetPriceProposal_WhenItDoesNotExist_ShouldReturnNotFound()
     {
