@@ -32,8 +32,12 @@ public sealed class SqlServerMigrationsTests
             "20261112205810_AddAuditLogs",
             "20261121150214_AddIdentity",
             "20261122123824_AddRefreshTokenReplacementRelation",
+            "20261127224541_AddCatalogTables",
+            "20261128005342_AddCatalogPrices",
+            "20261128012741_AddCatalogPriceProposals",
             "20261128021609_AddAuditEntityKey",
-            "20261128162000_AddIdentityBranchForeignKeyAndRefreshTokenLookupIndex"
+            "20261128162000_AddIdentityBranchForeignKeyAndRefreshTokenLookupIndex",
+            "20261129033505_RemoveCategoryAndUnitActiveStatus"
         };
 
         Assert.Equal(expectedMigrations, appliedMigrations);
