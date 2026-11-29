@@ -51,9 +51,21 @@ public sealed class PriceProposalService : IPriceProposalService
                     $"Item with ID {line.ItemId} was not found.");
         }
 
+        // Capture the current price identity when the proposal is created.
+        // Approval must fail if another price has replaced this baseline.
+        var expectedCurrentPrices = await _dbContext.Prices
+            .Where(price => itemIds.Contains(price.ItemId) && price.ValidToUtc == null)
+            .ToDictionaryAsync(price => price.ItemId, cancellationToken);
+
         var proposal = new PriceProposal();
         foreach (var line in request.Lines)
-            proposal.AddLine(line.ItemId, line.ProposedAmount);
+        {
+            expectedCurrentPrices.TryGetValue(line.ItemId, out var expectedCurrentPrice);
+            proposal.AddLine(
+                line.ItemId,
+                line.ProposedAmount,
+                expectedCurrentPrice?.Id);
+        }
 
         _dbContext.PriceProposals.Add(proposal);
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -116,8 +128,21 @@ public sealed class PriceProposalService : IPriceProposalService
                 .Where(price => itemIds.Contains(price.ItemId) && price.ValidToUtc == null)
                 .ToListAsync(cancellationToken);
 
-            // A proposal becomes stale if a newer price was already published after it was created.
-            if (currentPrices.Any(price => price.ValidFromUtc > proposal.CreatedAtUtc))
+            // Compare price identities, not timestamps: timestamps can be equal
+            // (or have insufficient precision) even when a newer proposal replaced a price.
+            var currentPricesByItem = currentPrices.ToDictionary(price => price.ItemId);
+            var hasStaleLine = proposal.Lines.Any(line =>
+            {
+                var hasCurrentPrice = currentPricesByItem.TryGetValue(
+                    line.ItemId,
+                    out var currentPrice);
+
+                return hasCurrentPrice
+                    ? line.ExpectedCurrentPriceId != currentPrice!.Id
+                    : line.ExpectedCurrentPriceId.HasValue;
+            });
+
+            if (hasStaleLine)
             {
                 return Result<PriceProposalResponse>.Failure(
                     PriceProposalErrors.Concurrency);
@@ -125,7 +150,6 @@ public sealed class PriceProposalService : IPriceProposalService
 
             proposal.Approve();
             var now = _clock.UtcNow;
-            var currentPricesByItem = currentPrices.ToDictionary(price => price.ItemId);
 
             foreach (var line in proposal.Lines)
             {

@@ -15,7 +15,10 @@ public sealed class PriceProposal : AuditableEntity
         Status = PriceProposalStatus.Pending;
     }
 
-    public void AddLine(Guid itemId, decimal proposedAmount)
+    public void AddLine(
+        Guid itemId,
+        decimal proposedAmount,
+        Guid? expectedCurrentPriceId = null)
     {
         if (Status != PriceProposalStatus.Pending)
             throw new InvalidOperationException("Lines can only be added to pending proposals.");
@@ -23,7 +26,11 @@ public sealed class PriceProposal : AuditableEntity
         if (_lines.Any(line => line.ItemId == itemId))
             throw new InvalidOperationException("This item is already in the proposal.");
 
-        var line = new PriceProposalLine(Id, itemId, proposedAmount);
+        var line = new PriceProposalLine(
+            Id,
+            itemId,
+            proposedAmount,
+            expectedCurrentPriceId);
         _lines.Add(line);
     }
 

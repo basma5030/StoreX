@@ -364,6 +364,9 @@ namespace StoreX.Api.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ExpectedCurrentPriceId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("IsApproved")
                         .HasColumnType("bit");
 

@@ -6,12 +6,17 @@ public sealed class PriceProposalLine : Entity
 {
     public Guid PriceProposalId { get; private set; }
     public Guid ItemId { get; private set; }
+    public Guid? ExpectedCurrentPriceId { get; private set; }
     public decimal ProposedAmount { get; private set; }
     public bool IsApproved { get; private set; }
 
     private PriceProposalLine() { }
 
-    public PriceProposalLine(Guid priceProposalId, Guid itemId, decimal proposedAmount)
+    public PriceProposalLine(
+        Guid priceProposalId,
+        Guid itemId,
+        decimal proposedAmount,
+        Guid? expectedCurrentPriceId = null)
     {
         if (priceProposalId == Guid.Empty)
             throw new ArgumentException("Proposal ID cannot be empty.", nameof(priceProposalId));
@@ -23,6 +28,7 @@ public sealed class PriceProposalLine : Entity
 
         PriceProposalId = priceProposalId;
         ItemId = itemId;
+        ExpectedCurrentPriceId = expectedCurrentPriceId;
         ProposedAmount = proposedAmount;
         IsApproved = false;
     }

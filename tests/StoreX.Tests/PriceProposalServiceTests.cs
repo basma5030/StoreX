@@ -98,6 +98,50 @@ public class PriceProposalServiceTests
         Assert.Equal(175m, prices[0].Amount);
     }
 
+
+    [Fact]
+    public async Task ApproveAsync_ShouldRejectOlderProposal_WhenANewerProposalWasApprovedAtTheSameTimestamp()
+    {
+        var expectedNow = new DateTime(2026, 11, 29, 12, 30, 0, DateTimeKind.Utc);
+        using var factory = new StoreXApiFactory(clock: new FixedClock(expectedNow));
+        using var scope = factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
+        var service = scope.ServiceProvider.GetRequiredService<IPriceProposalService>();
+
+        var category = new Category("C1", "Cat 1");
+        var unit = new Unit("U1", "Unit 1");
+        var item = new Item("I1", "Item 1", category.Id, unit.Id);
+        dbContext.AddRange(category, unit, item);
+        dbContext.Prices.Add(new Price(item.Id, 100m, expectedNow.AddDays(-1)));
+        await dbContext.SaveChangesAsync();
+
+        var olderProposalResult = await service.CreateAsync(new CreatePriceProposalRequest(
+            new List<PriceProposalLineRequest> { new(item.Id, 150m) }));
+        Assert.True(olderProposalResult.IsSuccess);
+
+        var newerProposalResult = await service.CreateAsync(new CreatePriceProposalRequest(
+            new List<PriceProposalLineRequest> { new(item.Id, 175m) }));
+        Assert.True(newerProposalResult.IsSuccess);
+
+        var newerApproval = await service.ApproveAsync(newerProposalResult.Value!.Id);
+        Assert.True(newerApproval.IsSuccess);
+
+        var olderApproval = await service.ApproveAsync(olderProposalResult.Value!.Id);
+
+        Assert.False(olderApproval.IsSuccess);
+        Assert.Equal("Catalog.PriceProposal.Concurrency", olderApproval.Error!.Code);
+
+        var olderProposal = await dbContext.PriceProposals
+            .AsNoTracking()
+            .SingleAsync(proposal => proposal.Id == olderProposalResult.Value.Id);
+        Assert.Equal(PriceProposalStatus.Pending, olderProposal.Status);
+
+        var currentPrice = await dbContext.Prices
+            .AsNoTracking()
+            .SingleAsync(price => price.ItemId == item.Id && price.ValidToUtc == null);
+        Assert.Equal(175m, currentPrice.Amount);
+    }
+
     [Fact]
     public async Task CancelAsync_ShouldCancelPendingProposalAndPersistStatus()
     {
