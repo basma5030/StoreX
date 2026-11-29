@@ -8,8 +8,6 @@ public sealed class PriceProposal : AuditableEntity
 
     public byte[]? RowVersion { get; private set; }
     public PriceProposalStatus Status { get; private set; }
-
-  
     public IReadOnlyCollection<PriceProposalLine> Lines => _lines.AsReadOnly();
 
     public PriceProposal()
@@ -19,7 +17,9 @@ public sealed class PriceProposal : AuditableEntity
 
     public void AddLine(Guid itemId, decimal proposedAmount)
     {
-       
+        if (Status != PriceProposalStatus.Pending)
+            throw new InvalidOperationException("Lines can only be added to pending proposals.");
+
         if (_lines.Any(line => line.ItemId == itemId))
             throw new InvalidOperationException("This item is already in the proposal.");
 
@@ -29,6 +29,8 @@ public sealed class PriceProposal : AuditableEntity
 
     public void Approve()
     {
+        EnsureHasLines();
+
         if (Status != PriceProposalStatus.Pending && Status != PriceProposalStatus.PartiallyApproved)
             throw new InvalidOperationException("Only pending or partially approved proposals can be approved.");
 
@@ -37,6 +39,8 @@ public sealed class PriceProposal : AuditableEntity
 
     public void PartiallyApprove()
     {
+        EnsureHasLines();
+
         if (Status != PriceProposalStatus.Pending)
             throw new InvalidOperationException("Only pending proposals can be partially approved.");
 
@@ -57,5 +61,11 @@ public sealed class PriceProposal : AuditableEntity
             throw new InvalidOperationException("Only pending proposals can be cancelled.");
 
         Status = PriceProposalStatus.Cancelled;
+    }
+
+    private void EnsureHasLines()
+    {
+        if (_lines.Count == 0)
+            throw new InvalidOperationException("A proposal must contain at least one line.");
     }
 }
