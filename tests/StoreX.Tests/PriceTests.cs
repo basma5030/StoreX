@@ -31,8 +31,8 @@ public class PriceTests
         var itemId = Guid.NewGuid();
         var now = DateTime.UtcNow;
 
-        Assert.Throws<ArgumentException>(() => new Price(itemId, 0m, now));
-        Assert.Throws<ArgumentException>(() => new Price(itemId, -10m, now));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Price(itemId, 0m, now));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Price(itemId, -10m, now));
     }
 
     [Theory]
