@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using StoreX.Api.Modules.Catalog.Application;
 using StoreX.Api.Modules.Catalog.Domain;
+using StoreX.Api.Shared;
 using StoreX.Tests.Infrastructure.SqlServer;
 using Xunit;
 
@@ -43,5 +45,75 @@ public sealed class CatalogPriceConcurrencySqlServerTests
         await Assert.ThrowsAsync<DbUpdateException>(() => dbContext.SaveChangesAsync());
 
         await transaction.RollbackAsync();
+    }
+
+    [SqlServerFact]
+    public async Task ConcurrentApprovals_ForDifferentProposalsOfSameItem_ShouldPublishOnlyOneOpenPrice()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        Guid itemId;
+        Guid firstProposalId;
+        Guid secondProposalId;
+
+        await using (var seedScope = _fixture.CreateScope())
+        {
+            var db = seedScope.ServiceProvider
+                .GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
+
+            var category = new Category($"C{suffix}", "Concurrent approval category");
+            var unit = new Unit($"U{suffix}", "Concurrent approval unit");
+            var item = new Item($"I{suffix}", "Concurrent approval item", category.Id, unit.Id);
+            var firstProposal = new PriceProposal();
+            firstProposal.AddLine(item.Id, 150m);
+            var secondProposal = new PriceProposal();
+            secondProposal.AddLine(item.Id, 175m);
+
+            db.AddRange(category, unit, item, firstProposal, secondProposal);
+            await db.SaveChangesAsync();
+
+            itemId = item.Id;
+            firstProposalId = firstProposal.Id;
+            secondProposalId = secondProposal.Id;
+        }
+
+        await using var firstScope = _fixture.CreateScope();
+        await using var secondScope = _fixture.CreateScope();
+
+        var firstDb = firstScope.ServiceProvider
+            .GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
+        var secondDb = secondScope.ServiceProvider
+            .GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
+        var firstClock = firstScope.ServiceProvider.GetRequiredService<IClock>();
+        var secondClock = secondScope.ServiceProvider.GetRequiredService<IClock>();
+
+        var firstService = new PriceProposalService(firstDb, firstClock);
+        var secondService = new PriceProposalService(secondDb, secondClock);
+
+        var results = await Task.WhenAll(
+            firstService.ApproveAsync(firstProposalId),
+            secondService.ApproveAsync(secondProposalId));
+
+        Assert.Single(results, result => result.IsSuccess);
+        Assert.Single(results, result => !result.IsSuccess);
+
+        await using var verificationScope = _fixture.CreateScope();
+        var verificationDb = verificationScope.ServiceProvider
+            .GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
+
+        var openPrices = await verificationDb.Prices
+            .AsNoTracking()
+            .Where(price => price.ItemId == itemId && price.ValidToUtc == null)
+            .ToListAsync();
+
+        Assert.Single(openPrices);
+
+        var proposals = await verificationDb.PriceProposals
+            .AsNoTracking()
+            .Where(proposal =>
+                proposal.Id == firstProposalId || proposal.Id == secondProposalId)
+            .ToListAsync();
+
+        Assert.Single(proposals, proposal => proposal.Status == PriceProposalStatus.Approved);
+        Assert.Single(proposals, proposal => proposal.Status == PriceProposalStatus.Pending);
     }
 }
