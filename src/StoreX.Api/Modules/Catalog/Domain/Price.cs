@@ -5,10 +5,7 @@ namespace StoreX.Api.Modules.Catalog.Domain;
 public sealed class Price : AuditableEntity
 {
     public Guid ItemId { get; private set; }
-
-   
     public decimal Amount { get; private set; }
-
     public DateTime ValidFromUtc { get; private set; }
     public DateTime? ValidToUtc { get; private set; }
 
@@ -25,10 +22,13 @@ public sealed class Price : AuditableEntity
         ItemId = itemId;
         Amount = amount;
         ValidFromUtc = validFromUtc;
-        ValidToUtc = null; 
     }
+
     public void Close(DateTime validToUtc)
     {
+        if (ValidToUtc.HasValue)
+            throw new InvalidOperationException("This price has already been closed.");
+
         if (validToUtc <= ValidFromUtc)
             throw new ArgumentException("ValidTo must be after ValidFrom.", nameof(validToUtc));
 
