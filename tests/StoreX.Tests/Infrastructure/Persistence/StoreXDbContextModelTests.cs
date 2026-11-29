@@ -11,7 +11,7 @@ public sealed class StoreXDbContextModelTests
     public void Model_ShouldMatchLatestMigrationSnapshot()
     {
         var options = new DbContextOptionsBuilder<StoreXDbContext>()
-            .UseSqlServer("Server=(localdb)\\\\MSSQLLocalDB;Database=StoreX_ModelValidation;Trusted_Connection=True;TrustServerCertificate=True")
+            .UseSqlServer("Server=localhost;Database=StoreX_ModelValidation;Trusted_Connection=True;TrustServerCertificate=True")
             .Options;
 
         using var context = new StoreXDbContext(options);
