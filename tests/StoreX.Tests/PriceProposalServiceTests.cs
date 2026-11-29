@@ -12,7 +12,6 @@ public class PriceProposalServiceTests
     [Fact]
     public async Task ApproveAsync_ShouldUseClockUtcNow_WhenClosingAndCreatingPrices()
     {
-        // Arrange
         var expectedNow = new DateTime(2026, 11, 29, 12, 30, 0, DateTimeKind.Utc);
         using var factory = new StoreXApiFactory(clock: new FixedClock(expectedNow));
         using var scope = factory.Services.CreateScope();
@@ -40,10 +39,8 @@ public class PriceProposalServiceTests
         Assert.True(createResult.IsSuccess);
         var proposalId = createResult.Value!.Id;
 
-        // Act
         var approveResult = await service.ApproveAsync(proposalId);
 
-        // Assert
         Assert.True(approveResult.IsSuccess);
         Assert.Equal("Approved", approveResult.Value!.Status);
 
