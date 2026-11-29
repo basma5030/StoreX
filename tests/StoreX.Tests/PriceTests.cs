@@ -7,18 +7,22 @@ public class PriceTests
     [Fact]
     public void Constructor_ShouldSetValidValues()
     {
-        // Arrange
         var itemId = Guid.NewGuid();
         var now = DateTime.UtcNow;
 
-        // Act
         var price = new Price(itemId, 150.50m, now);
 
-        // Assert
         Assert.Equal(itemId, price.ItemId);
         Assert.Equal(150.50m, price.Amount);
         Assert.Equal(now, price.ValidFromUtc);
-        Assert.Null(price.ValidToUtc); 
+        Assert.Null(price.ValidToUtc);
+    }
+
+    [Fact]
+    public void Constructor_ShouldRejectEmptyItemId()
+    {
+        Assert.Throws<ArgumentException>(
+            () => new Price(Guid.Empty, 100m, DateTime.UtcNow));
     }
 
     [Fact]
@@ -27,32 +31,42 @@ public class PriceTests
         var itemId = Guid.NewGuid();
         var now = DateTime.UtcNow;
 
-        Assert.Throws<ArgumentException>(() => new Price(itemId, 0, now));
-        Assert.Throws<ArgumentException>(() => new Price(itemId, -10, now));
+        Assert.Throws<ArgumentException>(() => new Price(itemId, 0m, now));
+        Assert.Throws<ArgumentException>(() => new Price(itemId, -10m, now));
     }
 
     [Fact]
     public void Close_ShouldSetValidToUtc()
     {
-        // Arrange
-        var price = new Price(Guid.NewGuid(), 150m, DateTime.UtcNow);
-        var closeTime = DateTime.UtcNow.AddDays(1);
+        var start = DateTime.UtcNow;
+        var price = new Price(Guid.NewGuid(), 150m, start);
+        var closeTime = start.AddDays(1);
 
-        // Act
         price.Close(closeTime);
 
-        // Assert
         Assert.Equal(closeTime, price.ValidToUtc);
     }
 
     [Fact]
-    public void Close_ShouldRejectDateBeforeValidFromUtc()
+    public void Close_ShouldRejectDateBeforeOrEqualToValidFromUtc()
     {
-        // Arrange
         var start = DateTime.UtcNow;
         var price = new Price(Guid.NewGuid(), 150m, start);
 
-        
+        Assert.Throws<ArgumentException>(() => price.Close(start));
         Assert.Throws<ArgumentException>(() => price.Close(start.AddHours(-1)));
+        Assert.Null(price.ValidToUtc);
+    }
+
+    [Fact]
+    public void Close_ShouldRejectClosingAnAlreadyClosedPrice()
+    {
+        var start = DateTime.UtcNow;
+        var price = new Price(Guid.NewGuid(), 150m, start);
+        price.Close(start.AddDays(1));
+
+        Assert.Throws<InvalidOperationException>(
+            () => price.Close(start.AddDays(2)));
+        Assert.Equal(start.AddDays(1), price.ValidToUtc);
     }
 }
