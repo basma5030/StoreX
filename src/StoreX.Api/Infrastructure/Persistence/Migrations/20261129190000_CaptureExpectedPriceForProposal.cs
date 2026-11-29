@@ -8,7 +8,7 @@ namespace StoreX.Api.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(StoreXDbContext))]
 [Migration("20261129190000_CaptureExpectedPriceForProposal")]
-public sealed class CaptureExpectedPriceForProposal : Migration
+public sealed partial class CaptureExpectedPriceForProposal : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
