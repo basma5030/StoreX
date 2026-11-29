@@ -39,7 +39,8 @@ public sealed class SqlServerMigrationsTests
             "20261128162000_AddIdentityBranchForeignKeyAndRefreshTokenLookupIndex",
             "20261129033505_RemoveCategoryAndUnitActiveStatus",
             "20261129100000_EnforceSingleOpenPricePerItem",
-            "20261129153952_RemoveItemActiveStatus"
+            "20261129153952_RemoveItemActiveStatus",
+            "20261129190000_CaptureExpectedPriceForProposal"
         };
 
         Assert.Equal(expectedMigrations, appliedMigrations);
