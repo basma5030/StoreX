@@ -11,13 +11,19 @@ public static class CategoryEndpoints
         this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/categories")
-            .WithTags("Categories");
+            .WithTags("Categories")
+            .RequireAuthorization();
 
-        group.MapPost("", CreateAsync);
-        group.MapGet("", GetAllAsync);
-        group.MapGet("/{id:guid}", GetByIdAsync);
-        group.MapPut("/{id:guid}", UpdateAsync);
-        group.MapDelete("/{id:guid}", DeleteAsync);
+        group.MapPost("", CreateAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.CategoriesCreate));
+        group.MapGet("", GetAllAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.CategoriesRead));
+        group.MapGet("/{id:guid}", GetByIdAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.CategoriesRead));
+        group.MapPut("/{id:guid}", UpdateAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.CategoriesUpdate));
+        group.MapDelete("/{id:guid}", DeleteAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.CategoriesArchive));
 
         return app;
     }

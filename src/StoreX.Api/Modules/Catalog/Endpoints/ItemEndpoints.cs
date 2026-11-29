@@ -11,14 +11,21 @@ public static class ItemEndpoints
         this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/items")
-            .WithTags("Items");
+            .WithTags("Items")
+            .RequireAuthorization();
 
-        group.MapPost("", CreateAsync);
-        group.MapGet("", GetAllAsync);
-        group.MapGet("/{id:guid}", GetByIdAsync);
-        group.MapPut("/{id:guid}", UpdateAsync);
-        group.MapPatch("/{id:guid}/status", ChangeStatusAsync);
-        group.MapDelete("/{id:guid}", DeleteAsync);
+        group.MapPost("", CreateAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.ItemsCreate));
+        group.MapGet("", GetAllAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.ItemsRead));
+        group.MapGet("/{id:guid}", GetByIdAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.ItemsRead));
+        group.MapPut("/{id:guid}", UpdateAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.ItemsUpdate));
+        group.MapPatch("/{id:guid}/status", ChangeStatusAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.ItemsUpdate));
+        group.MapDelete("/{id:guid}", DeleteAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.ItemsArchive));
 
         return app;
     }

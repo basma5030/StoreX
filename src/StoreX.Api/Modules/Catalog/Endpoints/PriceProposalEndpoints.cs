@@ -1,3 +1,4 @@
+using StoreX.Api.Modules.Catalog.Domain;
 using StoreX.Api.Modules.Catalog.Application;
 using StoreX.Api.Modules.Catalog.Contracts;
 using StoreX.Api.Shared;
@@ -10,13 +11,19 @@ public static class PriceProposalEndpoints
         this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/price-proposals")
-            .WithTags("Price Proposals");
+            .WithTags("Price Proposals")
+            .RequireAuthorization();
 
-        group.MapPost("", CreateAsync);
-        group.MapGet("", GetAllAsync);
-        group.MapGet("/{id:guid}", GetByIdAsync);
-        group.MapPost("/{id:guid}/approve", ApproveAsync);
-        group.MapPost("/{id:guid}/reject", RejectAsync);
+        group.MapPost("", CreateAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.PriceProposalsCreate));
+        group.MapGet("", GetAllAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.PriceProposalsRead));
+        group.MapGet("/{id:guid}", GetByIdAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.PriceProposalsRead));
+        group.MapPost("/{id:guid}/approve", ApproveAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.PriceProposalsApprove));
+        group.MapPost("/{id:guid}/reject", RejectAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.PriceProposalsReject));
 
         return app;
     }

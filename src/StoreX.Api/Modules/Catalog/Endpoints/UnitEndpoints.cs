@@ -11,13 +11,19 @@ public static class UnitEndpoints
         this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/units")
-            .WithTags("Units");
+            .WithTags("Units")
+            .RequireAuthorization();
 
-        group.MapPost("", CreateAsync);
-        group.MapGet("", GetAllAsync);
-        group.MapGet("/{id:guid}", GetByIdAsync);
-        group.MapPut("/{id:guid}", UpdateAsync);
-        group.MapDelete("/{id:guid}", DeleteAsync);
+        group.MapPost("", CreateAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.UnitsCreate));
+        group.MapGet("", GetAllAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.UnitsRead));
+        group.MapGet("/{id:guid}", GetByIdAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.UnitsRead));
+        group.MapPut("/{id:guid}", UpdateAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.UnitsUpdate));
+        group.MapDelete("/{id:guid}", DeleteAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.UnitsArchive));
 
         return app;
     }
