@@ -16,8 +16,7 @@ public sealed class Price : AuditableEntity
         if (itemId == Guid.Empty)
             throw new ArgumentException("Item ID cannot be empty.", nameof(itemId));
 
-        if (amount <= 0)
-            throw new ArgumentException("Price must be greater than zero.", nameof(amount));
+        CatalogMoney.ValidateAmount(amount, nameof(amount));
 
         ItemId = itemId;
         Amount = amount;
