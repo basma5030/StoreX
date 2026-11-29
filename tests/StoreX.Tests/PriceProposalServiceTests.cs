@@ -3,16 +3,18 @@ using Microsoft.Extensions.DependencyInjection;
 using StoreX.Api.Modules.Catalog.Application;
 using StoreX.Api.Modules.Catalog.Contracts;
 using StoreX.Api.Modules.Catalog.Domain;
+using StoreX.Api.Shared;
 
 namespace StoreX.Tests;
 
 public class PriceProposalServiceTests
 {
     [Fact]
-    public async Task ApproveAsync_ShouldCloseOldPrice_AndCreateNewPrice()
+    public async Task ApproveAsync_ShouldUseClockUtcNow_WhenClosingAndCreatingPrices()
     {
         // Arrange
-        using var factory = new StoreXApiFactory();
+        var expectedNow = new DateTime(2026, 11, 29, 12, 30, 0, DateTimeKind.Utc);
+        using var factory = new StoreXApiFactory(clock: new FixedClock(expectedNow));
         using var scope = factory.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
         var service = scope.ServiceProvider.GetRequiredService<IPriceProposalService>();
@@ -25,8 +27,7 @@ public class PriceProposalServiceTests
         dbContext.Units.Add(unit);
         dbContext.Items.Add(item);
 
-        var oldPriceDate = DateTime.UtcNow.AddDays(-5);
-        var oldPrice = new Price(item.Id, 100m, oldPriceDate);
+        var oldPrice = new Price(item.Id, 100m, expectedNow.AddDays(-5));
         dbContext.Prices.Add(oldPrice);
         await dbContext.SaveChangesAsync();
 
@@ -46,19 +47,23 @@ public class PriceProposalServiceTests
         Assert.True(approveResult.IsSuccess);
         Assert.Equal("Approved", approveResult.Value!.Status);
 
-
         var pricesInDb = await dbContext.Prices
             .Where(p => p.ItemId == item.Id)
             .OrderBy(p => p.ValidFromUtc)
             .ToListAsync();
 
-     
         Assert.Equal(2, pricesInDb.Count);
 
         var closedPrice = pricesInDb.First(p => p.Amount == 100m);
-        Assert.NotNull(closedPrice.ValidToUtc);
+        Assert.Equal(expectedNow, closedPrice.ValidToUtc);
 
         var newActivePrice = pricesInDb.First(p => p.Amount == 150m);
+        Assert.Equal(expectedNow, newActivePrice.ValidFromUtc);
         Assert.Null(newActivePrice.ValidToUtc);
+    }
+
+    private sealed class FixedClock(DateTime utcNow) : IClock
+    {
+        public DateTime UtcNow { get; } = utcNow;
     }
 }
