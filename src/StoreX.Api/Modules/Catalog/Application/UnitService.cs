@@ -124,6 +124,14 @@ public sealed class UnitService : IUnitService
         if (unit is null)
             return Result.Failure(UnitErrors.NotFound);
 
+        // Include soft-deleted items: they still preserve historical references.
+        var hasItemReferences = await _dbContext.Items
+            .IgnoreQueryFilters()
+            .AnyAsync(item => item.UnitId == id, cancellationToken);
+
+        if (hasItemReferences)
+            return Result.Failure(UnitErrors.InUse);
+
         _dbContext.Units.Remove(unit);
         await _dbContext.SaveChangesAsync(cancellationToken);
 

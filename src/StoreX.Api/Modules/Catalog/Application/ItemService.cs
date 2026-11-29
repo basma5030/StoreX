@@ -164,6 +164,15 @@ public sealed class ItemService : IItemService, IItemLookup
         if (item is null)
             return Result.Failure(ItemErrors.NotFound);
 
+        var hasPriceHistory = await _dbContext.Prices
+            .AnyAsync(price => price.ItemId == id, cancellationToken);
+
+        var hasProposalHistory = await _dbContext.PriceProposalLines
+            .AnyAsync(line => line.ItemId == id, cancellationToken);
+
+        if (hasPriceHistory || hasProposalHistory)
+            return Result.Failure(ItemErrors.HasHistory);
+
         _dbContext.Items.Remove(item);
         await _dbContext.SaveChangesAsync(cancellationToken);
 

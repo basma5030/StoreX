@@ -124,6 +124,14 @@ public sealed class CategoryService : ICategoryService
         if (category is null)
             return Result.Failure(CategoryErrors.NotFound);
 
+        // Include soft-deleted items: they still preserve historical references.
+        var hasItemReferences = await _dbContext.Items
+            .IgnoreQueryFilters()
+            .AnyAsync(item => item.CategoryId == id, cancellationToken);
+
+        if (hasItemReferences)
+            return Result.Failure(CategoryErrors.InUse);
+
         _dbContext.Categories.Remove(category);
         await _dbContext.SaveChangesAsync(cancellationToken);
 

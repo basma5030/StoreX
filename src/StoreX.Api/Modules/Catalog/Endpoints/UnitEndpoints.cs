@@ -84,7 +84,6 @@ public static class UnitEndpoints
             : ToProblem(result.Error);
     }
 
-
     private static async Task<IResult> DeleteAsync(
         Guid id,
         IUnitService service,
@@ -103,6 +102,7 @@ public static class UnitEndpoints
         {
             UnitErrors.NotFoundCode => StatusCodes.Status404NotFound,
             UnitErrors.DuplicateCodeCode => StatusCodes.Status409Conflict,
+            UnitErrors.InUseCode => StatusCodes.Status409Conflict,
             UnitErrors.ValidationCode => StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status400BadRequest
         };

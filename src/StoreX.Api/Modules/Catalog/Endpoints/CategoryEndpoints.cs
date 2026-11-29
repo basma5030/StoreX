@@ -84,7 +84,6 @@ public static class CategoryEndpoints
             : ToProblem(result.Error);
     }
 
-
     private static async Task<IResult> DeleteAsync(
         Guid id,
         ICategoryService service,
@@ -103,6 +102,7 @@ public static class CategoryEndpoints
         {
             CategoryErrors.NotFoundCode => StatusCodes.Status404NotFound,
             CategoryErrors.DuplicateCodeCode => StatusCodes.Status409Conflict,
+            CategoryErrors.InUseCode => StatusCodes.Status409Conflict,
             CategoryErrors.ValidationCode => StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status400BadRequest
         };
