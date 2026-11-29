@@ -46,14 +46,9 @@ public sealed class PriceProposalService : IPriceProposalService
 
         foreach (var line in request.Lines)
         {
-            if (!items.TryGetValue(line.ItemId, out var item))
-            {
+            if (!items.ContainsKey(line.ItemId))
                 return ValidationFailure(
                     $"Item with ID {line.ItemId} was not found.");
-            }
-
-            if (!item.IsActive)
-                return ValidationFailure($"Item {item.Code} is inactive.");
         }
 
         var proposal = new PriceProposal();
@@ -173,6 +168,34 @@ public sealed class PriceProposalService : IPriceProposalService
         try
         {
             proposal.Reject();
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            return Result<PriceProposalResponse>.Success(ToResponse(proposal));
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result<PriceProposalResponse>.Failure(PriceProposalErrors.Concurrency);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result<PriceProposalResponse>.Failure(
+                PriceProposalErrors.InvalidState(ex.Message));
+        }
+    }
+
+    public async Task<Result<PriceProposalResponse>> CancelAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var proposal = await _dbContext.PriceProposals
+            .Include(p => p.Lines)
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+
+        if (proposal is null)
+            return Result<PriceProposalResponse>.Failure(PriceProposalErrors.NotFound);
+
+        try
+        {
+            proposal.Cancel();
             await _dbContext.SaveChangesAsync(cancellationToken);
             return Result<PriceProposalResponse>.Success(ToResponse(proposal));
         }

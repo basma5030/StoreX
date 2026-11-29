@@ -22,8 +22,7 @@ public static class ItemEndpoints
             .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.ItemsRead));
         group.MapPut("/{id:guid}", UpdateAsync)
             .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.ItemsUpdate));
-        group.MapPatch("/{id:guid}/status", ChangeStatusAsync)
-            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.ItemsUpdate));
+
         group.MapDelete("/{id:guid}", DeleteAsync)
             .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.ItemsArchive));
 
@@ -80,20 +79,6 @@ public static class ItemEndpoints
         CancellationToken cancellationToken)
     {
         var result = await service.UpdateAsync(id, request, cancellationToken);
-
-        return result.IsSuccess
-            ? Results.Ok(result.Value)
-            : ToProblem(result.Error);
-    }
-
-    private static async Task<IResult> ChangeStatusAsync(
-        Guid id,
-        bool isActive,
-        IItemService service,
-        CancellationToken cancellationToken)
-    {
-        var result = await service.ChangeStatusAsync(
-            id, isActive, cancellationToken);
 
         return result.IsSuccess
             ? Results.Ok(result.Value)

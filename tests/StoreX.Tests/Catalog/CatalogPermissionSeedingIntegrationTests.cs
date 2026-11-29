@@ -26,7 +26,8 @@ public sealed class CatalogPermissionSeedingIntegrationTests
         "PriceProposals.Read",
         "PriceProposals.Create",
         "PriceProposals.Approve",
-        "PriceProposals.Reject"
+        "PriceProposals.Reject",
+        "PriceProposals.Cancel"
     ];
 
     [Fact]

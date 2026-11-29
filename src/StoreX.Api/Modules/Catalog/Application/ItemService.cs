@@ -118,7 +118,6 @@ public sealed class ItemService : IItemService, IItemLookup
 
         if (normalizedName.Length > 200)
             return ValidationFailure<ItemResponse>("Item name cannot exceed 200 characters.");
-
         var categoryExists = await _dbContext.Categories
             .AnyAsync(c => c.Id == request.CategoryId, cancellationToken);
         if (!categoryExists)
@@ -130,24 +129,6 @@ public sealed class ItemService : IItemService, IItemLookup
             return ValidationFailure<ItemResponse>("Unit not found.");
 
         item.UpdateDetails(normalizedName, request.CategoryId, request.UnitId);
-
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        return Result<ItemResponse>.Success(ToResponse(item));
-    }
-
-    public async Task<Result<ItemResponse>> ChangeStatusAsync(
-        Guid id,
-        bool isActive,
-        CancellationToken cancellationToken = default)
-    {
-        var item = await _dbContext.Items
-            .FirstOrDefaultAsync(i => i.Id == id, cancellationToken);
-
-        if (item is null)
-            return Result<ItemResponse>.Failure(ItemErrors.NotFound);
-
-        item.SetActive(isActive);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
@@ -192,7 +173,6 @@ public sealed class ItemService : IItemService, IItemLookup
             item.Name,
             item.CategoryId,
             item.UnitId,
-            item.IsActive,
             item.CreatedAtUtc,
             item.UpdatedAtUtc);
     }
@@ -211,7 +191,6 @@ public sealed class ItemService : IItemService, IItemLookup
         return new ItemLookupResponse(
             item.Id,
             item.Code,
-            item.Name,
-            item.IsActive);
+            item.Name);
     }
 }

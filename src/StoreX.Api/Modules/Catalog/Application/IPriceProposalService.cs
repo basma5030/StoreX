@@ -24,4 +24,8 @@ public interface IPriceProposalService
     Task<Result<PriceProposalResponse>> RejectAsync(
         Guid id,
         CancellationToken cancellationToken = default);
+
+    Task<Result<PriceProposalResponse>> CancelAsync(
+        Guid id,
+        CancellationToken cancellationToken = default);
 }

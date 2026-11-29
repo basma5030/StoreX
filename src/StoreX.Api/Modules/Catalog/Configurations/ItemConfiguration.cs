@@ -23,8 +23,6 @@ public sealed class ItemConfiguration : IEntityTypeConfiguration<Item>
             .IsRequired()
             .HasMaxLength(200);
 
-        builder.Property(item => item.IsActive)
-            .IsRequired();
 
         builder.Property(item => item.CreatedBy)
             .HasMaxLength(100);

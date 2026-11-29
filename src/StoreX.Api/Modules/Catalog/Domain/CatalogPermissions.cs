@@ -21,4 +21,5 @@ public static class CatalogPermissions
     public const string PriceProposalsCreate = "PriceProposals.Create";
     public const string PriceProposalsApprove = "PriceProposals.Approve";
     public const string PriceProposalsReject = "PriceProposals.Reject";
+    public const string PriceProposalsCancel = "PriceProposals.Cancel";
 }

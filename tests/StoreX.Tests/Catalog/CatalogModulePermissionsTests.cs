@@ -28,7 +28,8 @@ public sealed class CatalogModulePermissionsTests
             "PriceProposals.Read",
             "PriceProposals.Create",
             "PriceProposals.Approve",
-            "PriceProposals.Reject"
+            "PriceProposals.Reject",
+            "PriceProposals.Cancel"
         };
 
         Assert.Equal("Catalog", module.ModuleName);

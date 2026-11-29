@@ -23,13 +23,14 @@ public sealed class CatalogModulePermissions : IModulePermissions
 
             new(CatalogPermissions.ItemsRead, "View items"),
             new(CatalogPermissions.ItemsCreate, "Create items"),
-            new(CatalogPermissions.ItemsUpdate, "Update items and their status"),
+            new(CatalogPermissions.ItemsUpdate, "Update items"),
             new(CatalogPermissions.ItemsArchive, "Archive items"),
 
             new(CatalogPermissions.PriceProposalsRead, "View price proposals"),
             new(CatalogPermissions.PriceProposalsCreate, "Create price proposals"),
             new(CatalogPermissions.PriceProposalsApprove, "Approve price proposals"),
-            new(CatalogPermissions.PriceProposalsReject, "Reject price proposals")
+            new(CatalogPermissions.PriceProposalsReject, "Reject price proposals"),
+            new(CatalogPermissions.PriceProposalsCancel, "Cancel pending price proposals")
         ];
     }
 }

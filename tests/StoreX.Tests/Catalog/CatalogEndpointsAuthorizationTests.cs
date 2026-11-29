@@ -32,14 +32,14 @@ public sealed class CatalogEndpointsAuthorizationTests
         ("/api/items", "GET", "Permission:Items.Read"),
         ("/api/items/{id:guid}", "GET", "Permission:Items.Read"),
         ("/api/items/{id:guid}", "PUT", "Permission:Items.Update"),
-        ("/api/items/{id:guid}/status", "PATCH", "Permission:Items.Update"),
         ("/api/items/{id:guid}", "DELETE", "Permission:Items.Archive"),
 
         ("/api/price-proposals", "POST", "Permission:PriceProposals.Create"),
         ("/api/price-proposals", "GET", "Permission:PriceProposals.Read"),
         ("/api/price-proposals/{id:guid}", "GET", "Permission:PriceProposals.Read"),
         ("/api/price-proposals/{id:guid}/approve", "POST", "Permission:PriceProposals.Approve"),
-        ("/api/price-proposals/{id:guid}/reject", "POST", "Permission:PriceProposals.Reject")
+        ("/api/price-proposals/{id:guid}/reject", "POST", "Permission:PriceProposals.Reject"),
+        ("/api/price-proposals/{id:guid}/cancel", "POST", "Permission:PriceProposals.Cancel")
     ];
 
     [Fact]

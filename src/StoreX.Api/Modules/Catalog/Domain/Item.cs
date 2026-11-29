@@ -10,7 +10,6 @@ public sealed class Item : AuditableEntity, ISoftDeletable
     public Guid CategoryId { get; private set; }
     public Guid UnitId { get; private set; }
 
-    public bool IsActive { get; private set; } = true;
 
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
@@ -60,10 +59,6 @@ public sealed class Item : AuditableEntity, ISoftDeletable
         UnitId = unitId;
     }
 
-    public void SetActive(bool isActive)
-    {
-        IsActive = isActive;
-    }
 
     private void ValidateLengths()
     {

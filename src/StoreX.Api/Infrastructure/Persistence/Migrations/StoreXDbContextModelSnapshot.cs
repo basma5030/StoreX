@@ -251,9 +251,6 @@ namespace StoreX.Api.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("bit");
-
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -318,12 +315,12 @@ namespace StoreX.Api.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ItemId", "ValidFromUtc");
-
                     b.HasIndex("ItemId")
                         .IsUnique()
-                        .HasFilter("[ValidToUtc] IS NULL")
-                        .HasDatabaseName("UX_Prices_ItemId_Open");
+                        .HasDatabaseName("UX_Prices_ItemId_Open")
+                        .HasFilter("[ValidToUtc] IS NULL");
+
+                    b.HasIndex("ItemId", "ValidFromUtc");
 
                     b.ToTable("Prices", "catalog");
                 });

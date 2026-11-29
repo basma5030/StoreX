@@ -22,10 +22,6 @@ public interface IItemService
         UpdateItemRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<Result<ItemResponse>> ChangeStatusAsync(
-        Guid id,
-        bool isActive,
-        CancellationToken cancellationToken = default);
 
     Task<Result> DeleteAsync(
         Guid id,

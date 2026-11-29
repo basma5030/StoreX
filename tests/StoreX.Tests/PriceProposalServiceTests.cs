@@ -98,6 +98,75 @@ public class PriceProposalServiceTests
         Assert.Equal(175m, prices[0].Amount);
     }
 
+    [Fact]
+    public async Task CancelAsync_ShouldCancelPendingProposalAndPersistStatus()
+    {
+        using var factory = new StoreXApiFactory();
+        using var scope = factory.Services.CreateScope();
+
+        var dbContext = scope.ServiceProvider.GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
+        var service = scope.ServiceProvider.GetRequiredService<IPriceProposalService>();
+
+        var category = new Category("C1", "Cat 1");
+        var unit = new Unit("U1", "Unit 1");
+        var item = new Item("I1", "Item 1", category.Id, unit.Id);
+
+        dbContext.AddRange(category, unit, item);
+        await dbContext.SaveChangesAsync();
+
+        var createResult = await service.CreateAsync(new CreatePriceProposalRequest(
+            new List<PriceProposalLineRequest> { new(item.Id, 150m) }));
+
+        Assert.True(createResult.IsSuccess);
+
+        var cancelResult = await service.CancelAsync(createResult.Value!.Id);
+
+        Assert.True(cancelResult.IsSuccess);
+        Assert.Equal("Cancelled", cancelResult.Value!.Status);
+
+        var proposalInDb = await dbContext.PriceProposals
+            .AsNoTracking()
+            .SingleAsync(p => p.Id == createResult.Value.Id);
+
+        Assert.Equal(PriceProposalStatus.Cancelled, proposalInDb.Status);
+    }
+
+    [Fact]
+    public async Task CancelAsync_ShouldFail_WhenProposalIsAlreadyRejected()
+    {
+        using var factory = new StoreXApiFactory();
+        using var scope = factory.Services.CreateScope();
+
+        var dbContext = scope.ServiceProvider.GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
+        var service = scope.ServiceProvider.GetRequiredService<IPriceProposalService>();
+
+        var category = new Category("C1", "Cat 1");
+        var unit = new Unit("U1", "Unit 1");
+        var item = new Item("I1", "Item 1", category.Id, unit.Id);
+
+        dbContext.AddRange(category, unit, item);
+        await dbContext.SaveChangesAsync();
+
+        var createResult = await service.CreateAsync(new CreatePriceProposalRequest(
+            new List<PriceProposalLineRequest> { new(item.Id, 150m) }));
+
+        Assert.True(createResult.IsSuccess);
+
+        var rejectResult = await service.RejectAsync(createResult.Value!.Id);
+        Assert.True(rejectResult.IsSuccess);
+
+        var cancelResult = await service.CancelAsync(createResult.Value.Id);
+
+        Assert.False(cancelResult.IsSuccess);
+        Assert.Equal("Catalog.PriceProposal.Validation", cancelResult.Error!.Code);
+
+        var proposalInDb = await dbContext.PriceProposals
+            .AsNoTracking()
+            .SingleAsync(p => p.Id == createResult.Value.Id);
+
+        Assert.Equal(PriceProposalStatus.Rejected, proposalInDb.Status);
+    }
+
     private sealed class FixedClock(DateTime utcNow) : IClock
     {
         public DateTime UtcNow { get; } = utcNow;

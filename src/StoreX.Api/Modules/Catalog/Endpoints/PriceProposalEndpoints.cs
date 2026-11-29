@@ -24,7 +24,8 @@ public static class PriceProposalEndpoints
             .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.PriceProposalsApprove));
         group.MapPost("/{id:guid}/reject", RejectAsync)
             .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.PriceProposalsReject));
-
+        group.MapPost("/{id:guid}/cancel", CancelAsync)
+            .RequireAuthorization(PermissionPolicy.HasPermission(CatalogPermissions.PriceProposalsCancel));
         return app;
     }
 
@@ -89,6 +90,18 @@ public static class PriceProposalEndpoints
         CancellationToken cancellationToken)
     {
         var result = await service.RejectAsync(id, cancellationToken);
+
+        return result.IsSuccess
+            ? Results.Ok(result.Value)
+            : ToProblem(result.Error);
+    }
+
+    private static async Task<IResult> CancelAsync(
+        Guid id,
+        IPriceProposalService service,
+        CancellationToken cancellationToken)
+    {
+        var result = await service.CancelAsync(id, cancellationToken);
 
         return result.IsSuccess
             ? Results.Ok(result.Value)

@@ -6,6 +6,5 @@ public sealed record ItemResponse(
     string Name,
     Guid CategoryId,
     Guid UnitId,
-    bool IsActive,
     DateTime CreatedAtUtc,
     DateTime? UpdatedAtUtc);

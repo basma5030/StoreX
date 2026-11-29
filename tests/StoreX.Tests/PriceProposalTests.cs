@@ -155,6 +155,16 @@ public class PriceProposalTests
     }
 
     [Fact]
+    public void Cancel_ShouldChangeStatusToCancelled_WhenProposalIsPending()
+    {
+        var proposal = CreateProposalWithLine();
+
+        proposal.Cancel();
+
+        Assert.Equal(PriceProposalStatus.Cancelled, proposal.Status);
+    }
+
+    [Fact]
     public void Cancel_ShouldThrow_WhenProposalIsAlreadyApproved()
     {
         var proposal = CreateProposalWithLine();
