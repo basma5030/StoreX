@@ -102,9 +102,9 @@ public sealed class CatalogEfConfigurationTests
         using var scope = factory.Services.CreateScope();
         var model = scope.ServiceProvider.GetRequiredService<StoreXDbContext>().Model;
 
-        Assert.NotNull(model.FindEntityType(typeof(Category))!.GetQueryFilter());
-        Assert.NotNull(model.FindEntityType(typeof(Unit))!.GetQueryFilter());
-        Assert.NotNull(model.FindEntityType(typeof(Item))!.GetQueryFilter());
+        Assert.NotEmpty(model.FindEntityType(typeof(Category))!.GetDeclaredQueryFilters());
+        Assert.NotEmpty(model.FindEntityType(typeof(Unit))!.GetDeclaredQueryFilters());
+        Assert.NotEmpty(model.FindEntityType(typeof(Item))!.GetDeclaredQueryFilters());
     }
 
     private static void AssertTable<TEntity>(IModel model, string tableName)
