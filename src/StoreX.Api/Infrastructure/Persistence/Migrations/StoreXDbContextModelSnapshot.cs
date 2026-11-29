@@ -318,7 +318,12 @@ namespace StoreX.Api.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ItemId");
+                    b.HasIndex("ItemId", "ValidFromUtc");
+
+                    b.HasIndex("ItemId")
+                        .IsUnique()
+                        .HasFilter("[ValidToUtc] IS NULL")
+                        .HasDatabaseName("UX_Prices_ItemId_Open");
 
                     b.ToTable("Prices", "catalog");
                 });

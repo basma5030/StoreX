@@ -23,7 +23,14 @@ public sealed class PriceConfiguration : IEntityTypeConfiguration<Price>
         builder.Property(price => price.ValidToUtc)
             .HasColumnType("datetime2");
 
-       
+        // Keep price-history lookups efficient while guaranteeing one open price per item.
+        builder.HasIndex(price => new { price.ItemId, price.ValidFromUtc });
+
+        builder.HasIndex(price => price.ItemId)
+            .IsUnique()
+            .HasFilter("[ValidToUtc] IS NULL")
+            .HasDatabaseName("UX_Prices_ItemId_Open");
+
         builder.HasOne<Item>()
             .WithMany()
             .HasForeignKey(price => price.ItemId)

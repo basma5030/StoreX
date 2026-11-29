@@ -59,6 +59,45 @@ public class PriceProposalServiceTests
         Assert.Null(newActivePrice.ValidToUtc);
     }
 
+
+    [Fact]
+    public async Task ApproveAsync_ShouldRejectProposal_WhenANewerPriceWasPublishedAfterProposalCreation()
+    {
+        var expectedNow = new DateTime(2026, 11, 29, 12, 30, 0, DateTimeKind.Utc);
+        using var factory = new StoreXApiFactory(clock: new FixedClock(expectedNow));
+        using var scope = factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
+        var service = scope.ServiceProvider.GetRequiredService<IPriceProposalService>();
+
+        var category = new Category("C1", "Cat 1");
+        var unit = new Unit("U1", "Unit 1");
+        var item = new Item("I1", "Item 1", category.Id, unit.Id);
+        dbContext.AddRange(category, unit, item);
+        await dbContext.SaveChangesAsync();
+
+        var createResult = await service.CreateAsync(new CreatePriceProposalRequest(
+            new List<PriceProposalLineRequest> { new(item.Id, 150m) }));
+        Assert.True(createResult.IsSuccess);
+
+        dbContext.Prices.Add(new Price(item.Id, 175m, expectedNow.AddMinutes(1)));
+        await dbContext.SaveChangesAsync();
+
+        var approveResult = await service.ApproveAsync(createResult.Value!.Id);
+
+        Assert.False(approveResult.IsSuccess);
+        var proposal = await dbContext.PriceProposals
+            .AsNoTracking()
+            .SingleAsync(p => p.Id == createResult.Value.Id);
+        Assert.Equal(PriceProposalStatus.Pending, proposal.Status);
+
+        var prices = await dbContext.Prices
+            .AsNoTracking()
+            .Where(p => p.ItemId == item.Id && p.ValidToUtc == null)
+            .ToListAsync();
+        Assert.Single(prices);
+        Assert.Equal(175m, prices[0].Amount);
+    }
+
     private sealed class FixedClock(DateTime utcNow) : IClock
     {
         public DateTime UtcNow { get; } = utcNow;

@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Modules.Catalog.Contracts;
@@ -24,7 +25,6 @@ public sealed class PriceProposalService : IPriceProposalService
         if (request.Lines == null || !request.Lines.Any())
             return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.Validation", "Proposal must have at least one line."));
 
-        
         if (request.Lines.GroupBy(l => l.ItemId).Any(g => g.Count() > 1))
             return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.Validation", "Duplicate items are not allowed in the same proposal."));
 
@@ -33,7 +33,6 @@ public sealed class PriceProposalService : IPriceProposalService
             .Where(i => itemIds.Contains(i.Id))
             .ToDictionaryAsync(i => i.Id, cancellationToken);
 
-        
         foreach (var line in request.Lines)
         {
             if (!items.TryGetValue(line.ItemId, out var item))
@@ -45,9 +44,7 @@ public sealed class PriceProposalService : IPriceProposalService
 
         var proposal = new PriceProposal();
         foreach (var line in request.Lines)
-        {
             proposal.AddLine(line.ItemId, line.ProposedAmount);
-        }
 
         _dbContext.PriceProposals.Add(proposal);
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -65,16 +62,13 @@ public sealed class PriceProposalService : IPriceProposalService
             .OrderByDescending(p => p.CreatedAtUtc);
 
         var totalCount = await query.CountAsync(cancellationToken);
-
         var proposals = await query
             .Skip(request.Skip)
             .Take(request.SafePageSize)
             .ToListAsync(cancellationToken);
 
-        var items = proposals.Select(ToResponse).ToList();
-
         return new PagedResult<PriceProposalResponse>(
-            items,
+            proposals.Select(ToResponse).ToList(),
             request.SafePageNumber,
             request.SafePageSize,
             totalCount);
@@ -96,8 +90,8 @@ public sealed class PriceProposalService : IPriceProposalService
     }
 
     public async Task<Result<PriceProposalResponse>> ApproveAsync(
-    Guid id,
-    CancellationToken cancellationToken = default)
+        Guid id,
+        CancellationToken cancellationToken = default)
     {
         var proposal = await _dbContext.PriceProposals
             .Include(p => p.Lines)
@@ -108,44 +102,47 @@ public sealed class PriceProposalService : IPriceProposalService
 
         try
         {
-            proposal.Approve();
+            var itemIds = proposal.Lines.Select(line => line.ItemId).ToArray();
+            var currentPrices = await _dbContext.Prices
+                .Where(price => itemIds.Contains(price.ItemId) && price.ValidToUtc == null)
+                .ToListAsync(cancellationToken);
 
+            // A proposal becomes stale if a newer price was already published after it was created.
+            if (currentPrices.Any(price => price.ValidFromUtc > proposal.CreatedAtUtc))
+            {
+                return Result<PriceProposalResponse>.Failure(
+                    new Error("Catalog.PriceProposal.Concurrency",
+                        "A newer price has already been published for one or more items. Refresh the proposal before approving it."));
+            }
+
+            proposal.Approve();
             var now = _clock.UtcNow;
+            var currentPricesByItem = currentPrices.ToDictionary(price => price.ItemId);
 
             foreach (var line in proposal.Lines)
             {
-                
-                var currentPrice = await _dbContext.Prices
-                    .Where(p => p.ItemId == line.ItemId && p.ValidToUtc == null)
-                    .OrderByDescending(p => p.ValidFromUtc)
-                    .FirstOrDefaultAsync(cancellationToken);
-
-                
-                if (currentPrice is not null)
-                {
+                if (currentPricesByItem.TryGetValue(line.ItemId, out var currentPrice))
                     currentPrice.Close(now);
-                }
 
-                
-                var newPrice = new Price(line.ItemId, line.ProposedAmount, now);
-                _dbContext.Prices.Add(newPrice);
-
-               
+                _dbContext.Prices.Add(new Price(line.ItemId, line.ProposedAmount, now));
                 line.Approve();
             }
 
             await _dbContext.SaveChangesAsync(cancellationToken);
-
             return Result<PriceProposalResponse>.Success(ToResponse(proposal));
         }
         catch (DbUpdateConcurrencyException)
         {
-         
-            return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.Concurrency", "The proposal was modified by another user. Please refresh and try again."));
+            return ConcurrencyFailure();
+        }
+        catch (DbUpdateException ex) when (IsUniquePriceViolation(ex))
+        {
+            return ConcurrencyFailure();
         }
         catch (InvalidOperationException ex)
         {
-            return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.Validation", ex.Message));
+            return Result<PriceProposalResponse>.Failure(
+                new Error("Catalog.PriceProposal.Validation", ex.Message));
         }
     }
 
@@ -164,20 +161,44 @@ public sealed class PriceProposalService : IPriceProposalService
         {
             proposal.Reject();
             await _dbContext.SaveChangesAsync(cancellationToken);
-
             return Result<PriceProposalResponse>.Success(ToResponse(proposal));
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ConcurrencyFailure();
         }
         catch (InvalidOperationException ex)
         {
-            return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.Validation", ex.Message));
+            return Result<PriceProposalResponse>.Failure(
+                new Error("Catalog.PriceProposal.Validation", ex.Message));
         }
     }
 
+    private static Result<PriceProposalResponse> ConcurrencyFailure()
+    {
+        return Result<PriceProposalResponse>.Failure(
+            new Error("Catalog.PriceProposal.Concurrency",
+                "The price or proposal was changed by another request. Refresh and try again."));
+    }
+
+    private static bool IsUniquePriceViolation(DbUpdateException exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is SqlException sqlException &&
+                (sqlException.Number == 2601 || sqlException.Number == 2627))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static PriceProposalResponse ToResponse(PriceProposal proposal)
     {
-        var lines = proposal.Lines.Select(l => new PriceProposalLineResponse(
-            l.Id, l.ItemId, l.ProposedAmount, l.IsApproved)).ToList();
+        var lines = proposal.Lines.Select(line => new PriceProposalLineResponse(
+            line.Id, line.ItemId, line.ProposedAmount, line.IsApproved)).ToList();
 
         return new PriceProposalResponse(
             proposal.Id,
