@@ -1,13 +1,9 @@
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using StoreX.Api.Infrastructure.Persistence;
 
 #nullable disable
 
 namespace StoreX.Api.Infrastructure.Persistence.Migrations;
 
-[DbContext(typeof(StoreXDbContext))]
-[Migration("20261129190000_CaptureExpectedPriceForProposal")]
 public sealed partial class CaptureExpectedPriceForProposal : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
