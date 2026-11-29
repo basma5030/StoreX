@@ -11,9 +11,8 @@ public sealed class CatalogEfConfigurationTests
     [Fact]
     public void CatalogEntities_ShouldMapToCatalogSchemaAndExpectedTables()
     {
-        using var factory = new StoreXApiFactory();
-        using var scope = factory.Services.CreateScope();
-        var model = scope.ServiceProvider.GetRequiredService<StoreXDbContext>().Model;
+        using var context = CreateRelationalContext();
+        var model = context.Model;
 
         AssertTable<Category>(model, "Categories");
         AssertTable<Unit>(model, "Units");
@@ -26,9 +25,8 @@ public sealed class CatalogEfConfigurationTests
     [Fact]
     public void CatalogCodeAndNameProperties_ShouldHaveExpectedConstraints()
     {
-        using var factory = new StoreXApiFactory();
-        using var scope = factory.Services.CreateScope();
-        var model = scope.ServiceProvider.GetRequiredService<StoreXDbContext>().Model;
+        using var context = CreateRelationalContext();
+        var model = context.Model;
 
         AssertProperty<Category>(model, nameof(Category.Code), 20, required: true);
         AssertProperty<Category>(model, nameof(Category.Name), 150, required: true);
@@ -45,9 +43,8 @@ public sealed class CatalogEfConfigurationTests
     [Fact]
     public void PriceConfiguration_ShouldEnforceDecimalPrecisionOpenPriceUniquenessAndRestrictDelete()
     {
-        using var factory = new StoreXApiFactory();
-        using var scope = factory.Services.CreateScope();
-        var model = scope.ServiceProvider.GetRequiredService<StoreXDbContext>().Model;
+        using var context = CreateRelationalContext();
+        var model = context.Model;
         var price = model.FindEntityType(typeof(Price))!;
 
         Assert.Equal("decimal(18,2)", price.FindProperty(nameof(Price.Amount))!.GetColumnType());
@@ -68,9 +65,8 @@ public sealed class CatalogEfConfigurationTests
     [Fact]
     public void ProposalConfiguration_ShouldEnforceRowVersionLineConstraintsAndDeleteRules()
     {
-        using var factory = new StoreXApiFactory();
-        using var scope = factory.Services.CreateScope();
-        var model = scope.ServiceProvider.GetRequiredService<StoreXDbContext>().Model;
+        using var context = CreateRelationalContext();
+        var model = context.Model;
 
         var proposal = model.FindEntityType(typeof(PriceProposal))!;
         var rowVersion = proposal.FindProperty(nameof(PriceProposal.RowVersion))!;
@@ -98,13 +94,22 @@ public sealed class CatalogEfConfigurationTests
     [Fact]
     public void CatalogSoftDeletableEntities_ShouldHaveGlobalSoftDeleteFilters()
     {
-        using var factory = new StoreXApiFactory();
-        using var scope = factory.Services.CreateScope();
-        var model = scope.ServiceProvider.GetRequiredService<StoreXDbContext>().Model;
+        using var context = CreateRelationalContext();
+        var model = context.Model;
 
         Assert.NotEmpty(model.FindEntityType(typeof(Category))!.GetDeclaredQueryFilters());
         Assert.NotEmpty(model.FindEntityType(typeof(Unit))!.GetDeclaredQueryFilters());
         Assert.NotEmpty(model.FindEntityType(typeof(Item))!.GetDeclaredQueryFilters());
+    }
+
+    private static StoreXDbContext CreateRelationalContext()
+    {
+        var options = new DbContextOptionsBuilder<StoreXDbContext>()
+            .UseSqlServer(
+                "Server=localhost;Database=StoreX_ModelValidation;Trusted_Connection=True;TrustServerCertificate=True")
+            .Options;
+
+        return new StoreXDbContext(options);
     }
 
     private static void AssertTable<TEntity>(IModel model, string tableName)
