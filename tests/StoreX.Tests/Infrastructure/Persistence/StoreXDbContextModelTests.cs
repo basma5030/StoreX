@@ -8,6 +8,18 @@ namespace StoreX.Tests.Infrastructure.Persistence;
 public sealed class StoreXDbContextModelTests
 {
     [Fact]
+    public void Model_ShouldMatchLatestMigrationSnapshot()
+    {
+        var options = new DbContextOptionsBuilder<StoreXDbContext>()
+            .UseSqlServer("Server=(localdb)\\\\MSSQLLocalDB;Database=StoreX_ModelValidation;Trusted_Connection=True;TrustServerCertificate=True")
+            .Options;
+
+        using var context = new StoreXDbContext(options);
+
+        Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
     public void UserBranchRelationship_ShouldBeOptionalAndRestrictDelete()
     {
         using var context = CreateContext();
