@@ -128,6 +128,18 @@ public sealed class ItemService : IItemService, IItemLookup
         if (!unitExists)
             return ValidationFailure<ItemResponse>("Unit not found.");
 
+        if (item.UnitId != request.UnitId)
+        {
+            var hasPriceHistory = await _dbContext.Prices
+                .AnyAsync(price => price.ItemId == id, cancellationToken);
+
+            var hasProposalHistory = await _dbContext.PriceProposalLines
+                .AnyAsync(line => line.ItemId == id, cancellationToken);
+
+            if (hasPriceHistory || hasProposalHistory)
+                return Result<ItemResponse>.Failure(ItemErrors.UnitChangeNotAllowed);
+        }
+
         item.UpdateDetails(normalizedName, request.CategoryId, request.UnitId);
 
         await _dbContext.SaveChangesAsync(cancellationToken);

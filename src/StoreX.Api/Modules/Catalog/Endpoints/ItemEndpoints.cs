@@ -104,6 +104,7 @@ public static class ItemEndpoints
             ItemErrors.NotFoundCode => StatusCodes.Status404NotFound,
             ItemErrors.DuplicateCodeCode => StatusCodes.Status409Conflict,
             ItemErrors.HasHistoryCode => StatusCodes.Status409Conflict,
+            ItemErrors.UnitChangeNotAllowedCode => StatusCodes.Status409Conflict,
             ItemErrors.ValidationCode => StatusCodes.Status400BadRequest,
             _ => StatusCodes.Status400BadRequest
         };
