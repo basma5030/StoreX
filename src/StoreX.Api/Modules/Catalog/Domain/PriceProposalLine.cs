@@ -19,8 +19,7 @@ public sealed class PriceProposalLine : Entity
         if (itemId == Guid.Empty)
             throw new ArgumentException("Item ID cannot be empty.", nameof(itemId));
 
-        if (proposedAmount <= 0)
-            throw new ArgumentException("Proposed amount must be greater than zero.", nameof(proposedAmount));
+        CatalogMoney.ValidateAmount(proposedAmount, nameof(proposedAmount));
 
         PriceProposalId = priceProposalId;
         ItemId = itemId;
