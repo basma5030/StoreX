@@ -188,7 +188,7 @@ public sealed class CatalogEndpointsAuthorizationTests
                 .Where(permission => grantedPermissionCodes.Contains(permission.Code))
                 .ToListAsync();
 
-            if (permissions.Length != grantedPermissionCodes.Length)
+            if (permissions.Count != grantedPermissionCodes.Length)
                 throw new InvalidOperationException("A requested Catalog permission was not seeded.");
 
             dbContext.RolePermissions.AddRange(
