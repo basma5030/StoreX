@@ -81,17 +81,10 @@ public sealed class CatalogEndpointsAuthorizationTests
         using var factory = new StoreXApiFactory();
         using var client = await CreateEmployeeClientAsync(factory);
 
-        var routes = new[]
+        foreach (var endpoint in ExpectedPolicies)
         {
-            "/api/categories",
-            "/api/units",
-            "/api/items",
-            "/api/price-proposals"
-        };
-
-        foreach (var route in routes)
-        {
-            var response = await client.GetAsync(route);
+            using var response = await SendEndpointRequestAsync(
+                client, endpoint.Route, endpoint.Method);
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         }
     }
@@ -120,6 +113,69 @@ public sealed class CatalogEndpointsAuthorizationTests
             var response = await client.GetAsync(route);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
+    }
+
+
+    public static IEnumerable<object[]> EndpointPermissionCases =>
+        ExpectedPolicies.Select(endpoint => new object[]
+        {
+            endpoint.Route,
+            endpoint.Method,
+            endpoint.Policy["Permission:".Length..]
+        });
+
+    [Fact]
+    public async Task UnauthenticatedCaller_ShouldReceiveUnauthorizedFromEveryCatalogEndpoint()
+    {
+        using var factory = new StoreXApiFactory();
+        using var client = factory.CreateClient();
+
+        foreach (var endpoint in ExpectedPolicies)
+        {
+            using var response = await SendEndpointRequestAsync(
+                client, endpoint.Route, endpoint.Method);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(EndpointPermissionCases))]
+    public async Task EmployeeWithOnlyRequiredPermission_ShouldPassAuthorization(
+        string route,
+        string method,
+        string permissionCode)
+    {
+        using var factory = new StoreXApiFactory();
+        using var client = await CreateEmployeeClientAsync(factory, permissionCode);
+
+        using var response = await SendEndpointRequestAsync(client, route, method);
+
+        Assert.NotEqual(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private static async Task<HttpResponseMessage> SendEndpointRequestAsync(
+        HttpClient client,
+        string routeTemplate,
+        string method)
+    {
+        var route = routeTemplate.Replace(
+            "{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
+
+        if (method == "PATCH")
+            route += "?isActive=true";
+
+        using var request = new HttpRequestMessage(new HttpMethod(method), route);
+
+        if (method is "POST" or "PUT" or "PATCH")
+        {
+            request.Content = new StringContent(
+                "{}",
+                System.Text.Encoding.UTF8,
+                "application/json");
+        }
+
+        return await client.SendAsync(request);
     }
 
     private static RouteEndpoint[] GetEndpoints(StoreXApiFactory factory) =>
