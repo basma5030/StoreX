@@ -32,12 +32,12 @@ public sealed class Unit : AuditableEntity, ISoftDeletable
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Unit name cannot be empty.", nameof(name));
 
-        Name = name.Trim();
+        var normalizedName = name.Trim();
 
-        if (Name.Length > 150)
-        {
+        if (normalizedName.Length > 150)
             throw new ArgumentException("Unit name cannot exceed 150 characters.", nameof(name));
-        }
+
+        Name = normalizedName;
     }
 
     private void ValidateLengths()
