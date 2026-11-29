@@ -128,7 +128,8 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
     {
         var sqlErrorNumber = FindSqlErrorNumber(exception);
 
-        return sqlErrorNumber is 515 or 2628 or 8152;
+        // 8115 is arithmetic overflow (including decimal precision overflow).
+        return sqlErrorNumber is 515 or 2628 or 8152 or 8115;
     }
 
     private static int? FindSqlErrorNumber(Exception exception)
