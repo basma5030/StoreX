@@ -26,7 +26,16 @@ public sealed class SqlServerMigrationsTests
         var appliedMigrations =
             await dbContext.Database.GetAppliedMigrationsAsync();
 
-        Assert.Contains("20261112165445_InitialCreate", appliedMigrations);
-        Assert.Contains("20261112205810_AddAuditLogs", appliedMigrations);
+        var expectedMigrations = new[]
+        {
+            "20261112165445_InitialCreate",
+            "20261112205810_AddAuditLogs",
+            "20261121150214_AddIdentity",
+            "20261122123824_AddRefreshTokenReplacementRelation",
+            "20261128021609_AddAuditEntityKey",
+            "20261128162000_AddIdentityBranchForeignKeyAndRefreshTokenLookupIndex"
+        };
+
+        Assert.Equal(expectedMigrations, appliedMigrations);
     }
 }

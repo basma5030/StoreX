@@ -49,6 +49,36 @@ public sealed class BranchSqlServerTests
     }
 
     [SqlServerFact]
+    public async Task Database_Should_Reject_UserBranchId_WhenBranchDoesNotExist()
+    {
+        await using var scope = _fixture.CreateScope();
+
+        var dbContext = scope.ServiceProvider
+            .GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
+        var suffix = Guid.NewGuid().ToString("N");
+        dbContext.Users.Add(new StoreX.Api.Modules.Identity.Domain.ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            UserName = $"orphan-{suffix}",
+            NormalizedUserName = $"ORPHAN-{suffix}",
+            DisplayName = "Orphan Branch User",
+            Email = $"orphan-{suffix}@storex.test",
+            NormalizedEmail = $"ORPHAN-{suffix}@STOREX.TEST",
+            BranchId = Guid.NewGuid(),
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+
+        await Assert.ThrowsAsync<DbUpdateException>(
+            () => dbContext.SaveChangesAsync());
+
+        await transaction.RollbackAsync();
+    }
+
+    [SqlServerFact]
     public async Task Database_Should_Reject_Reusing_Soft_Deleted_Branch_Code()
     {
         await using var scope = _fixture.CreateScope();

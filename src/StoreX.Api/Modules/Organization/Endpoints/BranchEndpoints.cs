@@ -11,14 +11,32 @@ public static class BranchEndpoints
         this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/branches")
-            .WithTags("Branches");
+            .WithTags("Branches")
+            .RequireAuthorization();
 
-        group.MapPost("", CreateAsync);
-        group.MapGet("", GetAllAsync);
-        group.MapGet("/{id:guid}", GetByIdAsync);
-        group.MapPut("/{id:guid}", UpdateAsync);
-        group.MapPatch("/{id:guid}/status", ChangeStatusAsync);
-        group.MapDelete("/{id:guid}", DeleteAsync);
+        group.MapPost("", CreateAsync)
+            .RequireAuthorization(
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesCreate));
+
+        group.MapGet("", GetAllAsync)
+            .RequireAuthorization(
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesRead));
+
+        group.MapGet("/{id:guid}", GetByIdAsync)
+            .RequireAuthorization(
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesRead));
+
+        group.MapPut("/{id:guid}", UpdateAsync)
+            .RequireAuthorization(
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesUpdate));
+
+        group.MapPatch("/{id:guid}/status", ChangeStatusAsync)
+            .RequireAuthorization(
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesUpdate));
+
+        group.MapDelete("/{id:guid}", DeleteAsync)
+            .RequireAuthorization(
+                PermissionPolicy.HasPermission(OrganizationPermissions.BranchesArchive));
 
         return app;
     }

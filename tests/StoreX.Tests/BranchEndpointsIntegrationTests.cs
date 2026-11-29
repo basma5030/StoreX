@@ -10,7 +10,7 @@ public class BranchEndpointsIntegrationTests
     public async Task CreateBranch_ShouldReturnCreatedAndNormalizedCode()
     {
         using var factory = new StoreXApiFactory();
-        using var client = factory.CreateClient();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
 
         var response = await client.PostAsJsonAsync(
             "/api/branches",
@@ -35,7 +35,7 @@ public class BranchEndpointsIntegrationTests
     public async Task CreateBranch_WithDuplicateCode_ShouldReturnConflict()
     {
         using var factory = new StoreXApiFactory();
-        using var client = factory.CreateClient();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
 
         await CreateBranchAsync(client, "BR-001");
 
@@ -56,7 +56,7 @@ public class BranchEndpointsIntegrationTests
     public async Task GetAllBranches_ShouldReturnCreatedBranches()
     {
         using var factory = new StoreXApiFactory();
-        using var client = factory.CreateClient();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
 
         await CreateBranchAsync(client, "BR-001");
         await CreateBranchAsync(client, "BR-002");
@@ -76,7 +76,7 @@ public class BranchEndpointsIntegrationTests
     public async Task GetBranchById_WhenBranchDoesNotExist_ShouldReturnNotFound()
     {
         using var factory = new StoreXApiFactory();
-        using var client = factory.CreateClient();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
 
         var response = await client.GetAsync(
             $"/api/branches/{Guid.NewGuid()}");
@@ -88,7 +88,7 @@ public class BranchEndpointsIntegrationTests
     public async Task UpdateBranch_ShouldUpdateItsDetails()
     {
         using var factory = new StoreXApiFactory();
-        using var client = factory.CreateClient();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
 
         var id = await CreateBranchAsync(client, "BR-001");
 
@@ -114,7 +114,7 @@ public class BranchEndpointsIntegrationTests
     public async Task ChangeBranchStatus_ShouldUpdateActiveStatus()
     {
         using var factory = new StoreXApiFactory();
-        using var client = factory.CreateClient();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
 
         var id = await CreateBranchAsync(client, "BR-001");
 
@@ -134,7 +134,7 @@ public class BranchEndpointsIntegrationTests
     public async Task DeleteBranch_ShouldSoftDeleteAndHideItFromQueries()
     {
         using var factory = new StoreXApiFactory();
-        using var client = factory.CreateClient();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
 
         var id = await CreateBranchAsync(client, "BR-001");
 
