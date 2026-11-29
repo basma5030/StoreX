@@ -107,7 +107,8 @@ public sealed class SqlServerTestFixture : IAsyncLifetime
             "20261128005342_AddCatalogPrices",
             "20261128012741_AddCatalogPriceProposals",
             "20261129033505_RemoveCategoryAndUnitActiveStatus",
-            "20261129100000_EnforceSingleOpenPricePerItem"
+            "20261129100000_EnforceSingleOpenPricePerItem",
+            "20261129153952_RemoveItemActiveStatus"
         };
 
         var missingMigrations = expectedMigrations
