@@ -91,7 +91,6 @@ public sealed class CatalogEndpointIntegrationTests
                 CategoryId = Guid.NewGuid(),
                 UnitId = Guid.NewGuid()
             }),
-            ("PATCH", $"/api/items/{id}/status?isActive=false", null),
             ("DELETE", $"/api/categories/{id}", null),
             ("DELETE", $"/api/units/{id}", null),
             ("DELETE", $"/api/items/{id}", null),

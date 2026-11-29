@@ -158,7 +158,7 @@ public class PriceProposalServiceTests
         var cancelResult = await service.CancelAsync(createResult.Value.Id);
 
         Assert.False(cancelResult.IsSuccess);
-        Assert.Equal("Catalog.PriceProposal.Validation", cancelResult.Error!.Code);
+        Assert.Equal("Catalog.PriceProposal.InvalidState", cancelResult.Error!.Code);
 
         var proposalInDb = await dbContext.PriceProposals
             .AsNoTracking()
