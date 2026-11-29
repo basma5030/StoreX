@@ -22,24 +22,38 @@ public sealed class PriceProposalService : IPriceProposalService
         CreatePriceProposalRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (request.Lines == null || !request.Lines.Any())
-            return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.Validation", "Proposal must have at least one line."));
+        if (request.Lines is null || request.Lines.Count == 0)
+            return ValidationFailure("Proposal must have at least one line.");
 
-        if (request.Lines.GroupBy(l => l.ItemId).Any(g => g.Count() > 1))
-            return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.Validation", "Duplicate items are not allowed in the same proposal."));
+        if (request.Lines.Any(line => line is null))
+            return ValidationFailure("Proposal lines cannot contain null entries.");
 
-        var itemIds = request.Lines.Select(l => l.ItemId).ToList();
+        if (request.Lines.Any(line =>
+                line.ItemId == Guid.Empty || line.ProposedAmount <= 0))
+        {
+            return ValidationFailure(
+                "Every proposal line must reference an item and have an amount greater than zero.");
+        }
+
+        if (request.Lines.GroupBy(line => line.ItemId).Any(group => group.Count() > 1))
+            return ValidationFailure(
+                "Duplicate items are not allowed in the same proposal.");
+
+        var itemIds = request.Lines.Select(line => line.ItemId).ToList();
         var items = await _dbContext.Items
-            .Where(i => itemIds.Contains(i.Id))
-            .ToDictionaryAsync(i => i.Id, cancellationToken);
+            .Where(item => itemIds.Contains(item.Id))
+            .ToDictionaryAsync(item => item.Id, cancellationToken);
 
         foreach (var line in request.Lines)
         {
             if (!items.TryGetValue(line.ItemId, out var item))
-                return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.Validation", $"Item with ID {line.ItemId} was not found."));
+            {
+                return ValidationFailure(
+                    $"Item with ID {line.ItemId} was not found.");
+            }
 
             if (!item.IsActive)
-                return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.Validation", $"Item {item.Code} is inactive."));
+                return ValidationFailure($"Item {item.Code} is inactive.");
         }
 
         var proposal = new PriceProposal();
@@ -57,9 +71,9 @@ public sealed class PriceProposalService : IPriceProposalService
         CancellationToken cancellationToken = default)
     {
         var query = _dbContext.PriceProposals
-            .Include(p => p.Lines)
+            .Include(proposal => proposal.Lines)
             .AsNoTracking()
-            .OrderByDescending(p => p.CreatedAtUtc);
+            .OrderByDescending(proposal => proposal.CreatedAtUtc);
 
         var totalCount = await query.CountAsync(cancellationToken);
         var proposals = await query
@@ -79,12 +93,12 @@ public sealed class PriceProposalService : IPriceProposalService
         CancellationToken cancellationToken = default)
     {
         var proposal = await _dbContext.PriceProposals
-            .Include(p => p.Lines)
+            .Include(proposal => proposal.Lines)
             .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(proposal => proposal.Id == id, cancellationToken);
 
         if (proposal is null)
-            return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.Validation", "Proposal not found."));
+            return Result<PriceProposalResponse>.Failure(PriceProposalErrors.NotFound);
 
         return Result<PriceProposalResponse>.Success(ToResponse(proposal));
     }
@@ -94,11 +108,11 @@ public sealed class PriceProposalService : IPriceProposalService
         CancellationToken cancellationToken = default)
     {
         var proposal = await _dbContext.PriceProposals
-            .Include(p => p.Lines)
-            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+            .Include(proposal => proposal.Lines)
+            .FirstOrDefaultAsync(proposal => proposal.Id == id, cancellationToken);
 
         if (proposal is null)
-            return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.NotFound", "Proposal not found."));
+            return Result<PriceProposalResponse>.Failure(PriceProposalErrors.NotFound);
 
         try
         {
@@ -111,8 +125,7 @@ public sealed class PriceProposalService : IPriceProposalService
             if (currentPrices.Any(price => price.ValidFromUtc > proposal.CreatedAtUtc))
             {
                 return Result<PriceProposalResponse>.Failure(
-                    new Error("Catalog.PriceProposal.Concurrency",
-                        "A newer price has already been published for one or more items. Refresh the proposal before approving it."));
+                    PriceProposalErrors.Concurrency);
             }
 
             proposal.Approve();
@@ -133,16 +146,16 @@ public sealed class PriceProposalService : IPriceProposalService
         }
         catch (DbUpdateConcurrencyException)
         {
-            return ConcurrencyFailure();
+            return Result<PriceProposalResponse>.Failure(PriceProposalErrors.Concurrency);
         }
         catch (DbUpdateException ex) when (IsUniquePriceViolation(ex))
         {
-            return ConcurrencyFailure();
+            return Result<PriceProposalResponse>.Failure(PriceProposalErrors.Concurrency);
         }
         catch (InvalidOperationException ex)
         {
             return Result<PriceProposalResponse>.Failure(
-                new Error("Catalog.PriceProposal.Validation", ex.Message));
+                PriceProposalErrors.InvalidState(ex.Message));
         }
     }
 
@@ -151,11 +164,11 @@ public sealed class PriceProposalService : IPriceProposalService
         CancellationToken cancellationToken = default)
     {
         var proposal = await _dbContext.PriceProposals
-            .Include(p => p.Lines)
-            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+            .Include(proposal => proposal.Lines)
+            .FirstOrDefaultAsync(proposal => proposal.Id == id, cancellationToken);
 
         if (proposal is null)
-            return Result<PriceProposalResponse>.Failure(new Error("Catalog.PriceProposal.NotFound", "Proposal not found."));
+            return Result<PriceProposalResponse>.Failure(PriceProposalErrors.NotFound);
 
         try
         {
@@ -165,20 +178,19 @@ public sealed class PriceProposalService : IPriceProposalService
         }
         catch (DbUpdateConcurrencyException)
         {
-            return ConcurrencyFailure();
+            return Result<PriceProposalResponse>.Failure(PriceProposalErrors.Concurrency);
         }
         catch (InvalidOperationException ex)
         {
             return Result<PriceProposalResponse>.Failure(
-                new Error("Catalog.PriceProposal.Validation", ex.Message));
+                PriceProposalErrors.InvalidState(ex.Message));
         }
     }
 
-    private static Result<PriceProposalResponse> ConcurrencyFailure()
+    private static Result<PriceProposalResponse> ValidationFailure(string description)
     {
         return Result<PriceProposalResponse>.Failure(
-            new Error("Catalog.PriceProposal.Concurrency",
-                "The price or proposal was changed by another request. Refresh and try again."));
+            PriceProposalErrors.Validation(description));
     }
 
     private static bool IsUniquePriceViolation(DbUpdateException exception)

@@ -22,6 +22,11 @@ public sealed class UnitService : IUnitService
         if (string.IsNullOrWhiteSpace(request.Name))
             return ValidationFailure<UnitResponse>("Unit name is required.");
 
+        var normalizedName = request.Name.Trim();
+
+        if (normalizedName.Length > 150)
+            return ValidationFailure<UnitResponse>("Unit name cannot exceed 150 characters.");
+
         if (string.IsNullOrWhiteSpace(request.Code))
             return ValidationFailure<UnitResponse>("Unit code is required.");
 
@@ -37,7 +42,7 @@ public sealed class UnitService : IUnitService
         if (exists)
             return Result<UnitResponse>.Failure(UnitErrors.DuplicateCode);
 
-        var unit = new Unit(normalizedCode, request.Name);
+        var unit = new Unit(normalizedCode, normalizedName);
 
         _dbContext.Units.Add(unit);
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -97,7 +102,12 @@ public sealed class UnitService : IUnitService
         if (string.IsNullOrWhiteSpace(request.Name))
             return ValidationFailure<UnitResponse>("Unit name is required.");
 
-        unit.UpdateDetails(request.Name);
+        var normalizedName = request.Name.Trim();
+
+        if (normalizedName.Length > 150)
+            return ValidationFailure<UnitResponse>("Unit name cannot exceed 150 characters.");
+
+        unit.UpdateDetails(normalizedName);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 

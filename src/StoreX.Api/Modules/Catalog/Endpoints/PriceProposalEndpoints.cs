@@ -99,9 +99,10 @@ public static class PriceProposalEndpoints
     {
         var statusCode = error.Code switch
         {
-            "Catalog.PriceProposal.NotFound" => StatusCodes.Status404NotFound,
-            "Catalog.PriceProposal.Validation" => StatusCodes.Status400BadRequest,
-            "Catalog.PriceProposal.Concurrency" => StatusCodes.Status409Conflict,
+            PriceProposalErrors.NotFoundCode => StatusCodes.Status404NotFound,
+            PriceProposalErrors.ValidationCode => StatusCodes.Status400BadRequest,
+            PriceProposalErrors.ConcurrencyCode => StatusCodes.Status409Conflict,
+            PriceProposalErrors.InvalidStateCode => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest
         };
 

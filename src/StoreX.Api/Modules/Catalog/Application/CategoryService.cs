@@ -22,6 +22,11 @@ public sealed class CategoryService : ICategoryService
         if (string.IsNullOrWhiteSpace(request.Name))
             return ValidationFailure<CategoryResponse>("Category name is required.");
 
+        var normalizedName = request.Name.Trim();
+
+        if (normalizedName.Length > 150)
+            return ValidationFailure<CategoryResponse>("Category name cannot exceed 150 characters.");
+
         if (string.IsNullOrWhiteSpace(request.Code))
             return ValidationFailure<CategoryResponse>("Category code is required.");
 
@@ -37,7 +42,7 @@ public sealed class CategoryService : ICategoryService
         if (exists)
             return Result<CategoryResponse>.Failure(CategoryErrors.DuplicateCode);
 
-        var category = new Category(normalizedCode, request.Name);
+        var category = new Category(normalizedCode, normalizedName);
 
         _dbContext.Categories.Add(category);
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -97,7 +102,12 @@ public sealed class CategoryService : ICategoryService
         if (string.IsNullOrWhiteSpace(request.Name))
             return ValidationFailure<CategoryResponse>("Category name is required.");
 
-        category.UpdateDetails(request.Name);
+        var normalizedName = request.Name.Trim();
+
+        if (normalizedName.Length > 150)
+            return ValidationFailure<CategoryResponse>("Category name cannot exceed 150 characters.");
+
+        category.UpdateDetails(normalizedName);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 

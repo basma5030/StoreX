@@ -22,6 +22,11 @@ public sealed class ItemService : IItemService, IItemLookup
         if (string.IsNullOrWhiteSpace(request.Name))
             return ValidationFailure<ItemResponse>("Item name is required.");
 
+        var normalizedName = request.Name.Trim();
+
+        if (normalizedName.Length > 200)
+            return ValidationFailure<ItemResponse>("Item name cannot exceed 200 characters.");
+
         if (string.IsNullOrWhiteSpace(request.Code))
             return ValidationFailure<ItemResponse>("Item code is required.");
 
@@ -30,14 +35,12 @@ public sealed class ItemService : IItemService, IItemLookup
         if (normalizedCode.Length > 50)
             return ValidationFailure<ItemResponse>("Item code cannot exceed 50 characters.");
 
-        
         var exists = await _dbContext.Items
             .IgnoreQueryFilters()
             .AnyAsync(i => i.Code == normalizedCode, cancellationToken);
 
         if (exists)
             return Result<ItemResponse>.Failure(ItemErrors.DuplicateCode);
-
 
         var categoryExists = await _dbContext.Categories
             .AnyAsync(c => c.Id == request.CategoryId, cancellationToken);
@@ -51,7 +54,7 @@ public sealed class ItemService : IItemService, IItemLookup
         if (!unitExists)
             return ValidationFailure<ItemResponse>("Unit not found.");
 
-        var item = new Item(normalizedCode, request.Name, request.CategoryId, request.UnitId);
+        var item = new Item(normalizedCode, normalizedName, request.CategoryId, request.UnitId);
 
         _dbContext.Items.Add(item);
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -111,7 +114,11 @@ public sealed class ItemService : IItemService, IItemLookup
         if (string.IsNullOrWhiteSpace(request.Name))
             return ValidationFailure<ItemResponse>("Item name is required.");
 
-        
+        var normalizedName = request.Name.Trim();
+
+        if (normalizedName.Length > 200)
+            return ValidationFailure<ItemResponse>("Item name cannot exceed 200 characters.");
+
         var categoryExists = await _dbContext.Categories
             .AnyAsync(c => c.Id == request.CategoryId, cancellationToken);
         if (!categoryExists)
@@ -122,7 +129,7 @@ public sealed class ItemService : IItemService, IItemLookup
         if (!unitExists)
             return ValidationFailure<ItemResponse>("Unit not found.");
 
-        item.UpdateDetails(request.Name, request.CategoryId, request.UnitId);
+        item.UpdateDetails(normalizedName, request.CategoryId, request.UnitId);
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
@@ -180,9 +187,10 @@ public sealed class ItemService : IItemService, IItemLookup
             item.CreatedAtUtc,
             item.UpdatedAtUtc);
     }
+
     public async Task<ItemLookupResponse?> FindByIdAsync(
-    Guid itemId,
-    CancellationToken cancellationToken = default)
+        Guid itemId,
+        CancellationToken cancellationToken = default)
     {
         var item = await _dbContext.Items
             .AsNoTracking()
