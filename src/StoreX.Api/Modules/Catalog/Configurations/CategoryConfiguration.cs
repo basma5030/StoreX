@@ -22,10 +22,6 @@ public sealed class CategoryConfiguration : IEntityTypeConfiguration<Category>
         builder.Property(category => category.Name)
             .IsRequired()
             .HasMaxLength(150);
-
-        builder.Property(category => category.IsActive)
-            .IsRequired();
-
         builder.Property(category => category.CreatedBy)
             .HasMaxLength(100);
 

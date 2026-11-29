@@ -6,7 +6,6 @@ public sealed class Category : AuditableEntity, ISoftDeletable
 {
     public string Code { get; private set; } = string.Empty;
     public string Name { get; private set; } = string.Empty;
-    public bool IsActive { get; private set; } = true;
 
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
@@ -37,11 +36,6 @@ public sealed class Category : AuditableEntity, ISoftDeletable
 
         if (Name.Length > 150)
             throw new ArgumentException("Category name cannot exceed 150 characters.", nameof(name));
-    }
-
-    public void SetActive(bool isActive)
-    {
-        IsActive = isActive;
     }
 
     private void ValidateLengths()

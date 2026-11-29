@@ -22,10 +22,6 @@ public sealed class UnitConfiguration : IEntityTypeConfiguration<Unit>
         builder.Property(unit => unit.Name)
             .IsRequired()
             .HasMaxLength(150);
-
-        builder.Property(unit => unit.IsActive)
-            .IsRequired();
-
         builder.Property(unit => unit.CreatedBy)
             .HasMaxLength(100);
 

@@ -22,11 +22,6 @@ public interface ICategoryService
         UpdateCategoryRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<Result<CategoryResponse>> ChangeStatusAsync(
-        Guid id,
-        bool isActive,
-        CancellationToken cancellationToken = default);
-
     Task<Result> DeleteAsync(
         Guid id,
         CancellationToken cancellationToken = default);

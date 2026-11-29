@@ -22,11 +22,6 @@ public interface IUnitService
         UpdateUnitRequest request,
         CancellationToken cancellationToken = default);
 
-    Task<Result<UnitResponse>> ChangeStatusAsync(
-        Guid id,
-        bool isActive,
-        CancellationToken cancellationToken = default);
-
     Task<Result> DeleteAsync(
         Guid id,
         CancellationToken cancellationToken = default);

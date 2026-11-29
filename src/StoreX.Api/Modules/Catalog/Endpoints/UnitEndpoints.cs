@@ -17,7 +17,6 @@ public static class UnitEndpoints
         group.MapGet("", GetAllAsync);
         group.MapGet("/{id:guid}", GetByIdAsync);
         group.MapPut("/{id:guid}", UpdateAsync);
-        group.MapPatch("/{id:guid}/status", ChangeStatusAsync);
         group.MapDelete("/{id:guid}", DeleteAsync);
 
         return app;
@@ -79,19 +78,6 @@ public static class UnitEndpoints
             : ToProblem(result.Error);
     }
 
-    private static async Task<IResult> ChangeStatusAsync(
-        Guid id,
-        bool isActive,
-        IUnitService service,
-        CancellationToken cancellationToken)
-    {
-        var result = await service.ChangeStatusAsync(
-            id, isActive, cancellationToken);
-
-        return result.IsSuccess
-            ? Results.Ok(result.Value)
-            : ToProblem(result.Error);
-    }
 
     private static async Task<IResult> DeleteAsync(
         Guid id,

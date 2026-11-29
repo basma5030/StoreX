@@ -4,6 +4,5 @@ public sealed record UnitResponse(
     Guid Id,
     string Code,
     string Name,
-    bool IsActive,
     DateTime CreatedAtUtc,
     DateTime? UpdatedAtUtc);

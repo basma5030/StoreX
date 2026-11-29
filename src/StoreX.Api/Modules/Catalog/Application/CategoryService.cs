@@ -104,24 +104,6 @@ public sealed class CategoryService : ICategoryService
         return Result<CategoryResponse>.Success(ToResponse(category));
     }
 
-    public async Task<Result<CategoryResponse>> ChangeStatusAsync(
-        Guid id,
-        bool isActive,
-        CancellationToken cancellationToken = default)
-    {
-        var category = await _dbContext.Categories
-            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-
-        if (category is null)
-            return Result<CategoryResponse>.Failure(CategoryErrors.NotFound);
-
-        category.SetActive(isActive);
-
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        return Result<CategoryResponse>.Success(ToResponse(category));
-    }
-
     public async Task<Result> DeleteAsync(
         Guid id,
         CancellationToken cancellationToken = default)
@@ -149,7 +131,6 @@ public sealed class CategoryService : ICategoryService
             category.Id,
             category.Code,
             category.Name,
-            category.IsActive,
             category.CreatedAtUtc,
             category.UpdatedAtUtc);
     }

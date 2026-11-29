@@ -104,24 +104,6 @@ public sealed class UnitService : IUnitService
         return Result<UnitResponse>.Success(ToResponse(unit));
     }
 
-    public async Task<Result<UnitResponse>> ChangeStatusAsync(
-        Guid id,
-        bool isActive,
-        CancellationToken cancellationToken = default)
-    {
-        var unit = await _dbContext.Units
-            .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
-
-        if (unit is null)
-            return Result<UnitResponse>.Failure(UnitErrors.NotFound);
-
-        unit.SetActive(isActive);
-
-        await _dbContext.SaveChangesAsync(cancellationToken);
-
-        return Result<UnitResponse>.Success(ToResponse(unit));
-    }
-
     public async Task<Result> DeleteAsync(
         Guid id,
         CancellationToken cancellationToken = default)
@@ -149,7 +131,6 @@ public sealed class UnitService : IUnitService
             unit.Id,
             unit.Code,
             unit.Name,
-            unit.IsActive,
             unit.CreatedAtUtc,
             unit.UpdatedAtUtc);
     }
