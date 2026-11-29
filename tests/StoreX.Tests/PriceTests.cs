@@ -35,6 +35,31 @@ public class PriceTests
         Assert.Throws<ArgumentException>(() => new Price(itemId, -10m, now));
     }
 
+    [Theory]
+    [InlineData(0.001)]
+    [InlineData(1.999)]
+    [InlineData(-0.01)]
+    public void Constructor_ShouldRejectAmountsWithInvalidPrecisionOrSign(decimal amount)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new Price(Guid.NewGuid(), amount, DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void Constructor_ShouldRejectAmountAboveSqlDecimal18Scale2Maximum()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new Price(Guid.NewGuid(), 10000000000000000.00m, DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void Constructor_ShouldAcceptMaximumSqlDecimal18Scale2Amount()
+    {
+        var price = new Price(Guid.NewGuid(), 9999999999999999.99m, DateTime.UtcNow);
+
+        Assert.Equal(9999999999999999.99m, price.Amount);
+    }
+
     [Fact]
     public void Close_ShouldSetValidToUtc()
     {
