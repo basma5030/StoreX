@@ -72,9 +72,9 @@ public sealed class CatalogPriceConcurrencySqlServerTests
             var currentPrice = new Price(item.Id, 120m, DateTime.UtcNow.AddDays(-1));
 
             var firstProposal = new PriceProposal();
-            firstProposal.AddLine(item.Id, 150m);
+            firstProposal.AddLine(item.Id, 150m, currentPrice.Id);
             var secondProposal = new PriceProposal();
-            secondProposal.AddLine(item.Id, 175m);
+            secondProposal.AddLine(item.Id, 175m, currentPrice.Id);
 
             db.AddRange(category, unit, item, currentPrice, firstProposal, secondProposal);
             await db.SaveChangesAsync();
@@ -151,7 +151,7 @@ public sealed class CatalogPriceConcurrencySqlServerTests
             var currentPrice = new Price(item.Id, 100m, DateTime.UtcNow.AddDays(-1));
 
             var proposal = new PriceProposal();
-            proposal.AddLine(item.Id, 140m);
+            proposal.AddLine(item.Id, 140m, currentPrice.Id);
 
             db.AddRange(category, unit, item, currentPrice, proposal);
             await db.SaveChangesAsync();
