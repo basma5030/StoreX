@@ -29,10 +29,10 @@ public sealed class PriceProposalService : IPriceProposalService
             return ValidationFailure("Proposal lines cannot contain null entries.");
 
         if (request.Lines.Any(line =>
-                line.ItemId == Guid.Empty || line.ProposedAmount <= 0))
+                line.ItemId == Guid.Empty || !CatalogMoney.IsValidAmount(line.ProposedAmount)))
         {
             return ValidationFailure(
-                "Every proposal line must reference an item and have an amount greater than zero.");
+                $"Every proposal line must reference an item and have an amount greater than zero, with at most two decimal places and a maximum of {CatalogMoney.MaximumAmount}.");
         }
 
         if (request.Lines.GroupBy(line => line.ItemId).Any(group => group.Count() > 1))
