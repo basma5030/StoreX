@@ -64,6 +64,19 @@ public sealed class CatalogPermissionSeedingIntegrationTests
         Assert.Equal(
             ExpectedCatalogPermissions.OrderBy(code => code),
             adminPermissionCodes);
+
+        var allRegisteredPermissionCodes = await dbContext.Permissions
+            .OrderBy(permission => permission.Code)
+            .Select(permission => permission.Code)
+            .ToListAsync();
+
+        var allAdminPermissionCodes = await dbContext.RolePermissions
+            .Where(rolePermission => rolePermission.RoleId == adminRole.Id)
+            .Select(rolePermission => rolePermission.Permission.Code)
+            .OrderBy(code => code)
+            .ToListAsync();
+
+        Assert.Equal(allRegisteredPermissionCodes, allAdminPermissionCodes);
     }
 
     [Fact]
