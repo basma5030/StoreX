@@ -9,7 +9,7 @@ using StoreX.Api.Infrastructure.Persistence.Auditing;
 using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Modules.Organization.Entities;
 using StoreX.Api.Shared;
-
+using StoreX.Api.Modules.Catalog.Domain;
 namespace StoreX.Api.Infrastructure.Persistence;
 
 public sealed class StoreXDbContext
@@ -29,6 +29,17 @@ public sealed class StoreXDbContext
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<Category> Categories => Set<Category>();
+
+    public DbSet<Unit> Units => Set<Unit>();
+
+    public DbSet<Item> Items => Set<Item>();
+
+    public DbSet<Price> Prices => Set<Price>();
+
+    public DbSet<PriceProposal> PriceProposals => Set<PriceProposal>();
+
+    public DbSet<PriceProposalLine> PriceProposalLines => Set<PriceProposalLine>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

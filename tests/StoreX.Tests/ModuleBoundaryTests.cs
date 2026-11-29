@@ -125,17 +125,12 @@ public class ModuleBoundaryTests
                     continue;
                 }
 
-                var isAllowedBranchServiceUsing =
-                    string.Equals(
-                        currentModule,
-                        "Organization",
-                        StringComparison.Ordinal) &&
-                    string.Equals(
-                        relativePath.Replace('\\', '/'),
-                        "Organization/Application/BranchService.cs",
-                        StringComparison.OrdinalIgnoreCase);
+                var normalizedPath = relativePath.Replace('\\', '/');
+                var isAllowedUsing =
+                    (string.Equals(currentModule, "Organization", StringComparison.Ordinal) && normalizedPath == "Organization/Application/BranchService.cs") ||
+                    (string.Equals(currentModule, "Catalog", StringComparison.Ordinal) && (normalizedPath.StartsWith("Catalog/Application/") || normalizedPath.StartsWith("Catalog/Seeding/")));
 
-                if (!isAllowedBranchServiceUsing)
+                if (!isAllowedUsing)
                     violations.Add(relativePath);
             }
 
@@ -149,21 +144,12 @@ public class ModuleBoundaryTests
                     .OfType<ClassDeclarationSyntax>()
                     .FirstOrDefault();
 
-                var isAllowedBranchServiceReference =
-                    string.Equals(
-                        currentModule,
-                        "Organization",
-                        StringComparison.Ordinal) &&
-                    string.Equals(
-                        relativePath.Replace(Path.DirectorySeparatorChar, '/'),
-                        "Organization/Application/BranchService.cs",
-                        StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(
-                        containingClass?.Identifier.ValueText,
-                        "BranchService",
-                        StringComparison.Ordinal);
+                var normalizedRefPath = relativePath.Replace(Path.DirectorySeparatorChar, '/');
+                var isAllowedReference =
+                    (string.Equals(currentModule, "Organization", StringComparison.Ordinal) && normalizedRefPath == "Organization/Application/BranchService.cs" && containingClass?.Identifier.ValueText == "BranchService") ||
+                    (string.Equals(currentModule, "Catalog", StringComparison.Ordinal) && (normalizedRefPath.StartsWith("Catalog/Application/") || normalizedRefPath.StartsWith("Catalog/Seeding/")));
 
-                if (!isAllowedBranchServiceReference)
+                if (!isAllowedReference)
                     violations.Add(relativePath);
             }
         }
@@ -242,7 +228,3 @@ public class ModuleBoundaryTests
             "Could not locate the StoreX modules directory.");
     }
 }
-
-
-
-

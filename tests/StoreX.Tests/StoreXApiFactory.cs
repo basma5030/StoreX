@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Infrastructure.Persistence.Auditing;
+using StoreX.Api.Shared;
 
 namespace StoreX.Tests;
 
@@ -20,14 +21,17 @@ public sealed class StoreXApiFactory : WebApplicationFactory<Program>
 
     private readonly IReadOnlyDictionary<string, string?> _additionalConfiguration;
     private readonly bool _useSqlServer;
+    private readonly IClock? _clock;
 
     public StoreXApiFactory(
         IReadOnlyDictionary<string, string?>? additionalConfiguration = null,
-        bool useSqlServer = false)
+        bool useSqlServer = false,
+        IClock? clock = null)
     {
         _additionalConfiguration = additionalConfiguration
             ?? new Dictionary<string, string?>();
         _useSqlServer = useSqlServer;
+        _clock = clock;
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -52,6 +56,11 @@ public sealed class StoreXApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            if (_clock is not null)
+            {
+                services.RemoveAll<IClock>();
+                services.AddSingleton(_clock);
+            }
             services.RemoveAll<DbContextOptions<StoreXDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<StoreXDbContext>>();
             services.RemoveAll<StoreXDbContext>();
