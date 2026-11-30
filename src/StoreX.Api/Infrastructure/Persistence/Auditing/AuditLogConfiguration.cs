@@ -16,8 +16,10 @@ public sealed class AuditLogConfiguration
             .IsRequired()
             .HasMaxLength(200);
 
-        builder.Property(x => x.EntityId)
-            .IsRequired();
+        builder.Property(x => x.EntityId);
+
+        builder.Property(x => x.EntityKey)
+            .HasColumnType("nvarchar(max)");
 
         builder.Property(x => x.Action)
             .IsRequired()

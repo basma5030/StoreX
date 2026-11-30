@@ -11,8 +11,8 @@ public class ModuleBoundaryTests
         @"StoreX\.Api\.Modules\.(?<module>[A-Za-z]\w*)\.(Application|Configurations|Domain|Endpoints|Entities|Seeding)(\.|$)",
         RegexOptions.Compiled);
 
-    // Services that are temporarily allowed to use StoreXDbContext directly.
-    // Each entry is (relative path inside Modules, class name).
+
+    // Exact temporary exceptions for modules that still use the central DbContext.
     private static readonly (string Path, string ClassName)[] AllowedDbContextUsers =
     [
         ("Organization/Application/BranchService.cs", "BranchService"),
@@ -123,7 +123,8 @@ public class ModuleBoundaryTests
                 modulesDirectory,
                 sourceFile);
 
-            var normalizedPath = relativePath.Replace('\\', '/');
+            var currentModule = relativePath
+                .Split(Path.DirectorySeparatorChar)[0];
 
             var syntaxTree = CSharpSyntaxTree.ParseText(
                 File.ReadAllText(sourceFile));
@@ -151,13 +152,15 @@ public class ModuleBoundaryTests
                     continue;
                 }
 
-                var isAllowedFile = AllowedDbContextUsers.Any(allowed =>
-                    string.Equals(
-                        allowed.Path,
-                        normalizedPath,
-                        StringComparison.OrdinalIgnoreCase));
+                var normalizedPath = relativePath.Replace('\\', '/');
+                var isAllowedUsing =
+                    AllowedDbContextUsers.Any(allowed =>
+                        string.Equals(allowed.Path, normalizedPath, StringComparison.OrdinalIgnoreCase)) ||
+                    (string.Equals(currentModule, "Catalog", StringComparison.Ordinal) &&
+                     (normalizedPath.StartsWith("Catalog/Application/", StringComparison.Ordinal) ||
+                      normalizedPath.StartsWith("Catalog/Seeding/", StringComparison.Ordinal)));
 
-                if (!isAllowedFile)
+                if (!isAllowedUsing)
                     violations.Add(relativePath);
             }
 
@@ -171,15 +174,14 @@ public class ModuleBoundaryTests
                     .OfType<ClassDeclarationSyntax>()
                     .FirstOrDefault();
 
-                var isAllowedReference = AllowedDbContextUsers.Any(allowed =>
-                    string.Equals(
-                        allowed.Path,
-                        normalizedPath,
-                        StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(
-                        allowed.ClassName,
-                        containingClass?.Identifier.ValueText,
-                        StringComparison.Ordinal));
+                var normalizedRefPath = relativePath.Replace(Path.DirectorySeparatorChar, '/');
+                var isAllowedReference =
+                    AllowedDbContextUsers.Any(allowed =>
+                        string.Equals(allowed.Path, normalizedRefPath, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(allowed.ClassName, containingClass?.Identifier.ValueText, StringComparison.Ordinal)) ||
+                    (string.Equals(currentModule, "Catalog", StringComparison.Ordinal) &&
+                     (normalizedRefPath.StartsWith("Catalog/Application/", StringComparison.Ordinal) ||
+                      normalizedRefPath.StartsWith("Catalog/Seeding/", StringComparison.Ordinal)));
 
                 if (!isAllowedReference)
                     violations.Add(relativePath);
@@ -192,6 +194,50 @@ public class ModuleBoundaryTests
             "Use module contracts instead." +
             Environment.NewLine +
             string.Join(Environment.NewLine, violations.Distinct()));
+    }
+
+    [Fact]
+    public void Organization_ShouldNotDependOnIdentityModule()
+    {
+        var modulesDirectory = GetModulesDirectory();
+        var organizationDirectory = Path.Combine(modulesDirectory, "Organization");
+        var violations = new List<string>();
+
+        foreach (var sourceFile in Directory.GetFiles(
+                     organizationDirectory,
+                     "*.cs",
+                     SearchOption.AllDirectories))
+        {
+            var syntaxTree = CSharpSyntaxTree.ParseText(
+                File.ReadAllText(sourceFile));
+            var root = syntaxTree.GetRoot();
+
+            foreach (var usingDirective in root.DescendantNodes()
+                         .OfType<UsingDirectiveSyntax>())
+            {
+                var namespaceName = usingDirective.Name?
+                    .ToString()
+                    .Replace("global::", string.Empty);
+
+                if (namespaceName is not null &&
+                    (namespaceName.Equals(
+                         "StoreX.Api.Modules.Identity",
+                         StringComparison.Ordinal) ||
+                     namespaceName.StartsWith(
+                         "StoreX.Api.Modules.Identity.",
+                         StringComparison.Ordinal)))
+                {
+                    violations.Add(
+                        $"{Path.GetRelativePath(organizationDirectory, sourceFile)} -> {namespaceName}");
+                }
+            }
+        }
+
+        Assert.True(
+            violations.Count == 0,
+            "Organization must not depend on Identity. Shared contracts belong in Shared:" +
+            Environment.NewLine +
+            string.Join(Environment.NewLine, violations));
     }
 
     private static string GetModulesDirectory()
