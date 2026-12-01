@@ -10,6 +10,9 @@ using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Modules.Organization.Entities;
 using StoreX.Api.Shared;
 using StoreX.Api.Modules.Catalog.Domain;
+using StoreX.Api.Modules.Accounting.Domain;
+using StoreX.Api.Modules.Parties.Domain;
+using StoreX.Api.Modules.Treasury.Domain;
 namespace StoreX.Api.Infrastructure.Persistence;
 
 public sealed class StoreXDbContext
@@ -40,6 +43,18 @@ public sealed class StoreXDbContext
     public DbSet<PriceProposal> PriceProposals => Set<PriceProposal>();
 
     public DbSet<PriceProposalLine> PriceProposalLines => Set<PriceProposalLine>();
+
+    public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<AccountingPeriod> AccountingPeriods => Set<AccountingPeriod>();
+    public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
+    public DbSet<JournalLine> JournalLines => Set<JournalLine>();
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+    public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
+    public DbSet<CashTransfer> CashTransfers => Set<CashTransfer>();
+    public DbSet<Cashbox> Cashboxes => Set<Cashbox>();
+    public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<Receipt> Receipts => Set<Receipt>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

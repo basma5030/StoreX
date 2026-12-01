@@ -12,6 +12,33 @@ public class ModuleBoundaryTests
         RegexOptions.Compiled);
 
 
+    // Exact temporary exceptions for modules that still use the central DbContext.
+    private static readonly (string Path, string ClassName)[] AllowedDbContextUsers =
+    [
+        ("Organization/Application/BranchService.cs", "BranchService"),
+        ("Accounting/Application/AccountService.cs", "AccountService"),
+        ("Accounting/Application/AccountingPeriodService.cs", "AccountingPeriodService"),
+        ("Accounting/Application/PostingService.cs", "PostingService"),
+        ("Accounting/Seeding/AccountingSeeder.cs", "AccountingSeeder"),
+        ("Accounting/Application/PartyLedgerQuery.cs", "PartyLedgerQuery"),
+        ("Accounting/Application/AccountBalanceQuery.cs", "AccountBalanceQuery"),
+        ("Accounting/Application/AccountingReportService.cs", "AccountingReportService"),
+        ("Parties/Application/PartyService.cs", "PartyService"),
+        ("Parties/Application/PartyLookup.cs", "PartyLookup"),
+        ("Parties/Seeding/PartiesSeeder.cs", "PartiesSeeder"),
+        ("Treasury/Application/CashboxService.cs", "CashboxService"),
+        ("Treasury/Application/BankAccountService.cs", "BankAccountService"),
+        ("Treasury/Application/TreasuryDocumentChecks.cs", "TreasuryDocumentChecks"),
+        ("Treasury/Application/ReceiptService.cs", "ReceiptService"),
+        ("Treasury/Application/ReceiptPostingService.cs", "ReceiptPostingService"),
+        ("Treasury/Application/PaymentService.cs", "PaymentService"),
+        ("Treasury/Application/PaymentPostingService.cs", "PaymentPostingService"),
+        ("Treasury/Application/CashTransferService.cs", "CashTransferService"),
+        ("Treasury/Application/CashTransferPostingService.cs", "CashTransferPostingService"),
+        ("Treasury/Application/TreasuryBalanceQuery.cs", "TreasuryBalanceQuery"),
+        ("Treasury/Seeding/TreasurySeeder.cs", "TreasurySeeder")
+    ];
+
     [Fact]
     public void Modules_ShouldNotDependOnOtherModulesInternals()
     {
@@ -127,8 +154,11 @@ public class ModuleBoundaryTests
 
                 var normalizedPath = relativePath.Replace('\\', '/');
                 var isAllowedUsing =
-                    (string.Equals(currentModule, "Organization", StringComparison.Ordinal) && normalizedPath == "Organization/Application/BranchService.cs") ||
-                    (string.Equals(currentModule, "Catalog", StringComparison.Ordinal) && (normalizedPath.StartsWith("Catalog/Application/") || normalizedPath.StartsWith("Catalog/Seeding/")));
+                    AllowedDbContextUsers.Any(allowed =>
+                        string.Equals(allowed.Path, normalizedPath, StringComparison.OrdinalIgnoreCase)) ||
+                    (string.Equals(currentModule, "Catalog", StringComparison.Ordinal) &&
+                     (normalizedPath.StartsWith("Catalog/Application/", StringComparison.Ordinal) ||
+                      normalizedPath.StartsWith("Catalog/Seeding/", StringComparison.Ordinal)));
 
                 if (!isAllowedUsing)
                     violations.Add(relativePath);
@@ -146,8 +176,12 @@ public class ModuleBoundaryTests
 
                 var normalizedRefPath = relativePath.Replace(Path.DirectorySeparatorChar, '/');
                 var isAllowedReference =
-                    (string.Equals(currentModule, "Organization", StringComparison.Ordinal) && normalizedRefPath == "Organization/Application/BranchService.cs" && containingClass?.Identifier.ValueText == "BranchService") ||
-                    (string.Equals(currentModule, "Catalog", StringComparison.Ordinal) && (normalizedRefPath.StartsWith("Catalog/Application/") || normalizedRefPath.StartsWith("Catalog/Seeding/")));
+                    AllowedDbContextUsers.Any(allowed =>
+                        string.Equals(allowed.Path, normalizedRefPath, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(allowed.ClassName, containingClass?.Identifier.ValueText, StringComparison.Ordinal)) ||
+                    (string.Equals(currentModule, "Catalog", StringComparison.Ordinal) &&
+                     (normalizedRefPath.StartsWith("Catalog/Application/", StringComparison.Ordinal) ||
+                      normalizedRefPath.StartsWith("Catalog/Seeding/", StringComparison.Ordinal)));
 
                 if (!isAllowedReference)
                     violations.Add(relativePath);

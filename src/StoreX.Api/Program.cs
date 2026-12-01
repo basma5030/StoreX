@@ -22,6 +22,17 @@ using StoreX.Api.Modules.Catalog.Application;
 using StoreX.Api.Modules.Catalog.Contracts;
 using StoreX.Api.Modules.Catalog.Endpoints;
 using StoreX.Api.Modules.Catalog.Seeding;
+using StoreX.Api.Modules.Accounting.Application;
+using StoreX.Api.Modules.Accounting.Contracts;
+using StoreX.Api.Modules.Accounting.Endpoints;
+using StoreX.Api.Modules.Accounting.Seeding;
+using StoreX.Api.Modules.Parties.Application;
+using StoreX.Api.Modules.Parties.Contracts;
+using StoreX.Api.Modules.Parties.Endpoints;
+using StoreX.Api.Modules.Parties.Seeding;
+using StoreX.Api.Modules.Treasury.Application;
+using StoreX.Api.Modules.Treasury.Endpoints;
+using StoreX.Api.Modules.Treasury.Seeding;
 using StoreX.Api.Modules.Identity.Application;
 using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Modules.Identity.Contracts;
@@ -262,6 +273,9 @@ builder.Services.AddStoreXSeeder<OrganizationSeeder>();
 builder.Services.AddStoreXSeeder<CatalogSeeder>();
 builder.Services.AddStoreXSeeder<IdentityPermissionSeeder>();
 builder.Services.AddStoreXSeeder<BootstrapAdminSeeder>();
+builder.Services.AddStoreXSeeder<AccountingSeeder>();
+builder.Services.AddStoreXSeeder<PartiesSeeder>();
+builder.Services.AddStoreXSeeder<TreasurySeeder>();
 builder.Services.AddScoped<BranchService>();
 builder.Services.AddScoped<IBranchService>(
     serviceProvider => serviceProvider.GetRequiredService<BranchService>());
@@ -290,6 +304,37 @@ builder.Services.AddScoped<IPriceProposalService>(
 
 builder.Services.AddScoped<IItemLookup>(
     serviceProvider => serviceProvider.GetRequiredService<ItemService>());
+
+// Register Accounting services
+builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<IAccountService>(
+    serviceProvider => serviceProvider.GetRequiredService<AccountService>());
+builder.Services.AddScoped<IAccountLookup>(
+    serviceProvider => serviceProvider.GetRequiredService<AccountService>());
+builder.Services.AddScoped<AccountingPeriodService>();
+builder.Services.AddScoped<IAccountingPeriodService>(
+    serviceProvider => serviceProvider.GetRequiredService<AccountingPeriodService>());
+builder.Services.AddScoped<IAccountingPeriodLookup>(
+    serviceProvider => serviceProvider.GetRequiredService<AccountingPeriodService>());
+builder.Services.AddScoped<IPostingService, PostingService>();
+builder.Services.AddScoped<IPartyLedgerQuery, PartyLedgerQuery>();
+builder.Services.AddScoped<IAccountBalanceQuery, AccountBalanceQuery>();
+builder.Services.AddScoped<IAccountingReportService, AccountingReportService>();
+
+// Register Parties services
+builder.Services.AddScoped<IPartyService, PartyService>();
+builder.Services.AddScoped<IPartyLookup, PartyLookup>();
+
+// Register Treasury services
+builder.Services.AddScoped<ICashboxService, CashboxService>();
+builder.Services.AddScoped<IBankAccountService, BankAccountService>();
+builder.Services.AddScoped<IReceiptService, ReceiptService>();
+builder.Services.AddScoped<IReceiptPostingService, ReceiptPostingService>();
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+builder.Services.AddScoped<IPaymentPostingService, PaymentPostingService>();
+builder.Services.AddScoped<ICashTransferService, CashTransferService>();
+builder.Services.AddScoped<ICashTransferPostingService, CashTransferPostingService>();
+builder.Services.AddScoped<ITreasuryBalanceQuery, TreasuryBalanceQuery>();
 
 // Register application services
 builder.Services.AddOpenApi();
@@ -383,6 +428,17 @@ app.MapCategoryEndpoints();
 app.MapUnitEndpoints();
 app.MapItemEndpoints();
 app.MapPriceProposalEndpoints();
+app.MapAccountEndpoints();
+app.MapAccountingPeriodEndpoints();
+app.MapAccountingReportEndpoints();
+app.MapPartyEndpoints();
+app.MapPartyLedgerEndpoints();
+app.MapCashboxEndpoints();
+app.MapBankAccountEndpoints();
+app.MapReceiptEndpoints();
+app.MapPaymentEndpoints();
+app.MapCashTransferEndpoints();
+app.MapTreasuryBalanceEndpoints();
 app.Run();
 
 public partial class Program { }
