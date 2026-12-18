@@ -1,4 +1,4 @@
-namespace StoreX.Api.Modules.Identity.Application.Abstractions;
+namespace StoreX.Api.Shared;
 
 public interface IIdentityTransactionScope : IAsyncDisposable
 {
