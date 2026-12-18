@@ -95,10 +95,12 @@ public sealed class CatalogPriceConcurrencySqlServerTests
 
             var firstService = new PriceProposalService(
                 firstDb,
-                firstScope.ServiceProvider.GetRequiredService<IClock>());
+                firstScope.ServiceProvider.GetRequiredService<IClock>(),
+                firstScope.ServiceProvider.GetRequiredService<ICurrentUser>());
             var secondService = new PriceProposalService(
                 secondDb,
-                secondScope.ServiceProvider.GetRequiredService<IClock>());
+                secondScope.ServiceProvider.GetRequiredService<IClock>(),
+                secondScope.ServiceProvider.GetRequiredService<ICurrentUser>());
 
             var results = await Task.WhenAll(
                 firstService.ApproveAsync(firstProposalId),
@@ -173,10 +175,12 @@ public sealed class CatalogPriceConcurrencySqlServerTests
 
             var firstService = new PriceProposalService(
                 firstDb,
-                firstScope.ServiceProvider.GetRequiredService<IClock>());
+                firstScope.ServiceProvider.GetRequiredService<IClock>(),
+                firstScope.ServiceProvider.GetRequiredService<ICurrentUser>());
             var secondService = new PriceProposalService(
                 secondDb,
-                secondScope.ServiceProvider.GetRequiredService<IClock>());
+                secondScope.ServiceProvider.GetRequiredService<IClock>(),
+                secondScope.ServiceProvider.GetRequiredService<ICurrentUser>());
 
             var results = await Task.WhenAll(
                 firstService.ApproveAsync(proposalId),
