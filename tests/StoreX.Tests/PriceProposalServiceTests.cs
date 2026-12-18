@@ -235,7 +235,7 @@ public class PriceProposalServiceTests
         var approveResult = await service.ApproveAsync(createResult.Value!.Id);
 
         Assert.True(approveResult.IsFailure);
-        Assert.Equal(PriceProposalErrors.PriceStartDateConflictCode, approveResult.Error!.Code);
+        Assert.Equal(PriceProposalErrors.InvalidStateCode, approveResult.Error!.Code);
 
         var pricesInDb = await dbContext.Prices.AsNoTracking()
             .Where(price => price.ItemId == item.Id).ToListAsync();
