@@ -1,6 +1,30 @@
-@StoreX.Api_HostAddress = http://localhost:5053
+@StoreX.Api_HostAddress = https://localhost:7053
 
-GET {{StoreX.Api_HostAddress}}/weatherforecast/
+### Health
+GET {{StoreX.Api_HostAddress}}/health
 Accept: application/json
 
-###
+### Login
+POST {{StoreX.Api_HostAddress}}/api/identity/login
+Content-Type: application/json
+
+{
+  "userName": "admin",
+  "password": "replace-with-local-secret"
+}
+
+### Refresh token (anonymous; rate limited)
+POST {{StoreX.Api_HostAddress}}/api/identity/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Revoke refresh token (anonymous; rate limited)
+POST {{StoreX.Api_HostAddress}}/api/identity/revoke
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
