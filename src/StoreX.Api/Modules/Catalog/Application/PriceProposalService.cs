@@ -11,12 +11,12 @@ public sealed class PriceProposalService : IPriceProposalService
 {
     private readonly StoreXDbContext _dbContext;
     private readonly IClock _clock;
-    private readonly ICurrentUser? _currentUser;
+    private readonly ICurrentUser _currentUser;
 
     public PriceProposalService(
         StoreXDbContext dbContext,
         IClock clock,
-        ICurrentUser? currentUser = null)
+        ICurrentUser currentUser)
     {
         _dbContext = dbContext;
         _clock = clock;
@@ -126,11 +126,7 @@ public sealed class PriceProposalService : IPriceProposalService
         if (proposal is null)
             return Result<PriceProposalResponse>.Failure(PriceProposalErrors.NotFound);
 
-        if (_currentUser?.UserId is Guid currentUserId &&
-            string.Equals(
-                proposal.CreatedBy,
-                currentUserId.ToString(),
-                StringComparison.OrdinalIgnoreCase))
+        if (IsCreatedByCurrentUser(proposal))
         {
             return Result<PriceProposalResponse>.Failure(PriceProposalErrors.SelfApproval);
         }
@@ -166,7 +162,7 @@ public sealed class PriceProposalService : IPriceProposalService
             if (currentPrices.Any(price => price.ValidFromUtc >= now))
             {
                 return Result<PriceProposalResponse>.Failure(
-                    PriceProposalErrors.PriceStartDateConflict);
+                    PriceProposalErrors.PriceStartsAfterApproval);
             }
 
             proposal.Approve();
@@ -258,6 +254,18 @@ public sealed class PriceProposalService : IPriceProposalService
     {
         return Result<PriceProposalResponse>.Failure(
             PriceProposalErrors.Validation(description));
+    }
+
+    private bool IsCreatedByCurrentUser(PriceProposal proposal)
+    {
+        if (_currentUser.UserId is not Guid currentUserId ||
+            string.IsNullOrWhiteSpace(proposal.CreatedBy))
+        {
+            return false;
+        }
+
+        return Guid.TryParse(proposal.CreatedBy, out var creatorId) &&
+               creatorId == currentUserId;
     }
 
     private static bool IsUniquePriceViolation(DbUpdateException exception)
