@@ -243,6 +243,13 @@ public sealed class UserManagementService
         if (accessError is not null)
             return Result.Failure(accessError);
 
+        if (_currentUser.UserId == userId)
+        {
+            return Result.Failure(new Error(
+                "Identity.CannotDeactivateSelf",
+                "You cannot deactivate your own account."));
+        }
+
         await using var transaction = await _identityTransaction.BeginAsync(
             System.Data.IsolationLevel.Serializable);
         await _identityTransaction.AcquireApplicationLockAsync(
@@ -692,6 +699,11 @@ public sealed class UserManagementService
         Guid roleId,
         Guid permissionId)
     {
+        if (!await IsCurrentUserAdminAsync())
+            return Result.Failure(new Error(
+                "Identity.PermissionManagementDenied",
+                "Only an administrator can manage role permissions."));
+
         var role = await _roleManager.FindByIdAsync(roleId.ToString());
 
         if (role is null)
@@ -742,6 +754,11 @@ public sealed class UserManagementService
         Guid roleId,
         Guid permissionId)
     {
+        if (!await IsCurrentUserAdminAsync())
+            return Result.Failure(new Error(
+                "Identity.PermissionManagementDenied",
+                "Only an administrator can manage role permissions."));
+
         var role = await _roleManager.FindByIdAsync(roleId.ToString());
 
         if (role is null)
