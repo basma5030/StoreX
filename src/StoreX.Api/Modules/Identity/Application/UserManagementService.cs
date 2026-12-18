@@ -836,6 +836,12 @@ public sealed class UserManagementService
             return new Error("Identity.BranchAccessDenied",
                 "You can only manage users within your assigned branch.");
 
+        // Branch-scoped users must never manage administrator accounts.
+        var targetRoles = await _userManager.GetRolesAsync(targetUser);
+        if (targetRoles.Contains(IdentityRoles.Admin, StringComparer.OrdinalIgnoreCase))
+            return new Error("Identity.AdminAccountAccessDenied",
+                "Only an administrator can manage an administrator account.");
+
         return null;
     }
 
@@ -857,7 +863,7 @@ public sealed class UserManagementService
             return false;
 
         var roles = await _userManager.GetRolesAsync(user);
-        if (!roles.Contains(IdentityRoles.Admin))
+        if (!roles.Contains(IdentityRoles.Admin, StringComparer.OrdinalIgnoreCase))
             return false;
 
         var activeAdminCount = await _userQuery.CountActiveAdminsAsync();
