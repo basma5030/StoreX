@@ -3,6 +3,7 @@ using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Modules.Organization.Domain;
 using StoreX.Api.Modules.Organization.Entities;
 using StoreX.Api.Infrastructure.Persistence;
+using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Shared;
 
 namespace StoreX.Api.Modules.Organization.Application;
@@ -11,13 +12,16 @@ public sealed class BranchService : IBranchService, IBranchLookup
 {
     private readonly StoreXDbContext _dbContext;
     private readonly IBranchUserAssignmentChecker? _assignmentChecker;
+    private readonly IIdentityTransaction _identityTransaction;
 
     public BranchService(
         StoreXDbContext dbContext,
-        IBranchUserAssignmentChecker? assignmentChecker = null)
+        IBranchUserAssignmentChecker? assignmentChecker,
+        IIdentityTransaction identityTransaction)
     {
         _dbContext = dbContext;
         _assignmentChecker = assignmentChecker;
+        _identityTransaction = identityTransaction;
     }
 
     public async Task<BranchLookupResponse?> FindByIdAsync(
@@ -165,6 +169,12 @@ public sealed class BranchService : IBranchService, IBranchLookup
         Guid id,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _identityTransaction.BeginAsync(
+            cancellationToken: cancellationToken);
+        await _identityTransaction.AcquireApplicationLockAsync(
+            $"StoreX:BranchAssignment:{id:N}",
+            cancellationToken);
+
         var branch = await _dbContext.Branches
             .FirstOrDefaultAsync(branch => branch.Id == id, cancellationToken);
 
@@ -181,6 +191,7 @@ public sealed class BranchService : IBranchService, IBranchLookup
 
         _dbContext.Branches.Remove(branch);
         await _dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Result.Success();
     }
