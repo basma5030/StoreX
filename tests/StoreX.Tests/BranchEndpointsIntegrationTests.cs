@@ -1,5 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using StoreX.Api.Modules.Identity.Domain;
 using StoreX.Api.Modules.Organization.Contracts;
 
 namespace StoreX.Tests;
@@ -147,6 +150,40 @@ public class BranchEndpointsIntegrationTests
             $"/api/branches/{id}");
 
         Assert.Equal(HttpStatusCode.NotFound, getResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteBranch_WhenUsersAreAssigned_ShouldReturnConflictAndKeepBranch()
+    {
+        using var factory = new StoreXApiFactory();
+        using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
+
+        var id = await CreateBranchAsync(client, "BR-USERS");
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var userManager = scope.ServiceProvider
+                .GetRequiredService<UserManager<ApplicationUser>>();
+            var suffix = Guid.NewGuid().ToString("N");
+            var user = new ApplicationUser
+            {
+                UserName = $"branch-user-{suffix}",
+                Email = $"branch-user-{suffix}@storex.test",
+                DisplayName = "Branch User",
+                BranchId = id,
+                IsActive = true
+            };
+            var createResult = await userManager.CreateAsync(user, "StrongPassword123!");
+            Assert.True(createResult.Succeeded);
+        }
+
+        var deleteResponse = await client.DeleteAsync($"/api/branches/{id}");
+
+        Assert.Equal(HttpStatusCode.Conflict, deleteResponse.StatusCode);
+
+        var getResponse = await client.GetAsync($"/api/branches/{id}");
+
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
     }
 
     private static async Task<Guid> CreateBranchAsync(
