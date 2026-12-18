@@ -174,7 +174,7 @@ public sealed class BranchService : IBranchService, IBranchLookup
         var hasAssignedUsers = _assignmentChecker is not null
             ? await _assignmentChecker.HasAssignedUsersAsync(id, cancellationToken)
             : await _dbContext.Users.IgnoreQueryFilters()
-                .AnyAsync(user => user.BranchId == id && !user.IsDeleted, cancellationToken);
+                .AnyAsync(user => user.BranchId == id, cancellationToken);
 
         if (hasAssignedUsers)
             return Result.Failure(BranchErrors.AssignedUsers);
