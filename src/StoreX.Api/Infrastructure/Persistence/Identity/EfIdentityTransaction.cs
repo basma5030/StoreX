@@ -1,9 +1,9 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Modules.Identity.Domain;
+using StoreX.Api.Shared;
 
 namespace StoreX.Api.Infrastructure.Persistence.Identity;
 
