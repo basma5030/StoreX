@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -204,6 +205,23 @@ public sealed class IdentityEndpointAuthorizationTests
         Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, refresh.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, revoke.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/identity/login", "login")]
+    [InlineData("/api/identity/refresh", "token")]
+    [InlineData("/api/identity/revoke", "token")]
+    public void AnonymousTokenEndpoints_ShouldBeRateLimited(string route, string expectedPolicy)
+    {
+        using var factory = new StoreXApiFactory();
+
+        var endpoint = Assert.Single(
+            GetEndpoints(factory),
+            endpoint => Normalize(endpoint.RoutePattern.RawText) == route);
+
+        var rateLimiting = endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>();
+        Assert.NotNull(rateLimiting);
+        Assert.Equal(expectedPolicy, rateLimiting.PolicyName);
     }
 
     private static RouteEndpoint[] GetEndpoints(StoreXApiFactory factory) =>
