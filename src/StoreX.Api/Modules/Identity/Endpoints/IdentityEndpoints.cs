@@ -89,7 +89,7 @@ public static class IdentityEndpoints
             return Results.NoContent();
         })
         .AllowAnonymous()
-        .RequireRateLimiting("refresh-revoke")
+        .RequireRateLimiting("token")
         .WithName("RevokeToken");
 
         return app;
