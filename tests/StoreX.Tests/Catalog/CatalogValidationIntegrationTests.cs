@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Modules.Catalog.Domain;
