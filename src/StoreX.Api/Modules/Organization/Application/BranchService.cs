@@ -3,7 +3,6 @@ using StoreX.Api.Modules.Organization.Contracts;
 using StoreX.Api.Modules.Organization.Domain;
 using StoreX.Api.Modules.Organization.Entities;
 using StoreX.Api.Infrastructure.Persistence;
-using StoreX.Api.Modules.Identity.Application.Abstractions;
 using StoreX.Api.Shared;
 
 namespace StoreX.Api.Modules.Organization.Application;
