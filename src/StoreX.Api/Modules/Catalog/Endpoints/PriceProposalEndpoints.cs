@@ -116,7 +116,6 @@ public static class PriceProposalEndpoints
             PriceProposalErrors.ValidationCode => StatusCodes.Status400BadRequest,
             PriceProposalErrors.ConcurrencyCode => StatusCodes.Status409Conflict,
             PriceProposalErrors.InvalidStateCode => StatusCodes.Status409Conflict,
-            PriceProposalErrors.PriceStartDateConflictCode => StatusCodes.Status409Conflict,
             PriceProposalErrors.SelfApprovalCode => StatusCodes.Status403Forbidden,
             _ => StatusCodes.Status400BadRequest
         };
