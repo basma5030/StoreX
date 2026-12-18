@@ -166,6 +166,59 @@ public sealed class CatalogValidationIntegrationTests
         Assert.Equal(HttpStatusCode.Conflict, rejectResponse.StatusCode);
     }
 
+
+    [Fact]
+    public async Task ApprovePriceProposal_WhenCreatorAttemptsSelfApproval_ShouldReturnForbiddenAndRemainPending()
+    {
+        using var factory = new StoreXApiFactory();
+        using var creatorClient = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
+        using var approverClient = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
+        var itemId = await SeedItemAsync(factory);
+
+        var createResponse = await creatorClient.PostAsJsonAsync(
+            "/api/price-proposals",
+            new
+            {
+                Lines = new[]
+                {
+                    new
+                    {
+                        ItemId = itemId,
+                        ProposedAmount = 25m
+                    }
+                }
+            });
+
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var proposal = await createResponse.Content.ReadFromJsonAsync<PriceProposalResponseForTest>();
+        Assert.NotNull(proposal);
+
+        var selfApprovalResponse = await creatorClient.PostAsync(
+            $"/api/price-proposals/{proposal.Id}/approve",
+            content: null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, selfApprovalResponse.StatusCode);
+
+        var pendingProposal = await factory.Services.GetRequiredService<StoreXDbContext>()
+            .PriceProposals
+            .AsNoTracking()
+            .SingleAsync(item => item.Id == proposal.Id);
+        Assert.Equal(PriceProposalStatus.Pending, pendingProposal.Status);
+
+        var prices = await factory.Services.GetRequiredService<StoreXDbContext>()
+            .Prices
+            .AsNoTracking()
+            .Where(price => price.ItemId == itemId)
+            .ToListAsync();
+        Assert.Empty(prices);
+
+        var approvalResponse = await approverClient.PostAsync(
+            $"/api/price-proposals/{proposal.Id}/approve",
+            content: null);
+
+        Assert.Equal(HttpStatusCode.OK, approvalResponse.StatusCode);
+    }
+
     private static async Task<(Guid CategoryId, Guid UnitId)> SeedCategoryAndUnitAsync(
         StoreXApiFactory factory)
     {
