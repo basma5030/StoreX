@@ -76,6 +76,12 @@ public sealed class UserManagementService
         if (scopeError is not null)
             return Result<UserResponse>.Failure(scopeError);
 
+        await using var branchTransaction = request.BranchId is Guid requestedBranchId
+            ? await _identityTransaction.BeginAsync()
+            : null;
+        if (request.BranchId is Guid branchId)
+            await AcquireBranchLocksAsync(branchId);
+
         var branchError = await ValidateBranchAsync(request.BranchId);
         if (branchError is not null)
             return Result<UserResponse>.Failure(branchError);
@@ -104,6 +110,9 @@ public sealed class UserManagementService
             return Result<UserResponse>.Failure(
                 new Error("Identity.UserCreationFailed", description));
         }
+
+        if (branchTransaction is not null)
+            await branchTransaction.CommitAsync();
 
         return Result<UserResponse>.Success(
             new UserResponse(
@@ -183,16 +192,27 @@ public sealed class UserManagementService
         if (branchScopeError is not null)
             return Result<UserResponse>.Failure(branchScopeError);
 
-        var branchError = await ValidateBranchAssignmentAsync(
-            user,
-            request.BranchId);
-        if (branchError is not null)
-            return Result<UserResponse>.Failure(branchError);
-
         var branchChanged = user.BranchId != request.BranchId;
         await using var transaction = branchChanged
             ? await _identityTransaction.BeginAsync()
             : null;
+
+        if (branchChanged)
+        {
+            var branchIds = new[] { user.BranchId, request.BranchId }
+                .Where(id => id.HasValue)
+                .Select(id => id!.Value)
+                .Distinct()
+                .OrderBy(id => id)
+                .ToArray();
+
+            foreach (var branchId in branchIds)
+                await AcquireBranchLocksAsync(branchId);
+        }
+
+        var branchError = await ValidateBranchAssignmentAsync(user, request.BranchId);
+        if (branchError is not null)
+            return Result<UserResponse>.Failure(branchError);
 
         user.DisplayName = displayName;
         user.Email = email;
@@ -800,6 +820,12 @@ public sealed class UserManagementService
         Guid roleId)
     {
         return await _permissionStore.GetByRoleIdAsync(roleId);
+    }
+
+    private async Task AcquireBranchLocksAsync(Guid branchId)
+    {
+        await _identityTransaction.AcquireApplicationLockAsync(
+            $"StoreX:BranchAssignment:{branchId:N}");
     }
 
     private async Task<bool> IsCurrentUserAdminAsync()
