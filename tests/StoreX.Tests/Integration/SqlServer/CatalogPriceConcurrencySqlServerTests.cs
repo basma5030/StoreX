@@ -87,25 +87,29 @@ public sealed class CatalogPriceConcurrencySqlServerTests
 
         var barrier = new PriceReadBarrierInterceptor();
 
-        await using var firstScope = _fixture.CreateScope();
-        await using var secondScope = _fixture.CreateScope();
-        await using var firstDb = CreateDbContext(firstScope, barrier);
-        await using var secondDb = CreateDbContext(secondScope, barrier);
-
-        var firstService = new PriceProposalService(
-            firstDb,
-            firstScope.ServiceProvider.GetRequiredService<IClock>());
-        var secondService = new PriceProposalService(
-            secondDb,
-            secondScope.ServiceProvider.GetRequiredService<IClock>());
-
-        var results = await Task.WhenAll(
-            firstService.ApproveAsync(firstProposalId),
-            secondService.ApproveAsync(secondProposalId));
-
-        Assert.Equal(2, barrier.Arrivals);
-        Assert.Single(results, result => result.IsSuccess);
-        Assert.Single(results, result => !result.IsSuccess);
+        {
+            await using var firstScope = _fixture.CreateScope();
+            await using var secondScope = _fixture.CreateScope();
+            await using var firstDb = CreateDbContext(firstScope, barrier);
+            await using var secondDb = CreateDbContext(secondScope, barrier);
+    
+            var firstService = new PriceProposalService(
+                firstDb,
+                firstScope.ServiceProvider.GetRequiredService<IClock>());
+            var secondService = new PriceProposalService(
+                secondDb,
+                secondScope.ServiceProvider.GetRequiredService<IClock>());
+    
+            var results = await Task.WhenAll(
+                firstService.ApproveAsync(firstProposalId),
+                secondService.ApproveAsync(secondProposalId));
+    
+            Assert.Equal(2, barrier.Arrivals);
+            Assert.Single(results, result => result.IsSuccess);
+            Assert.Single(results, result => !result.IsSuccess);
+    
+    
+        }
 
         await using var verificationScope = _fixture.CreateScope();
         var verificationDb = verificationScope.ServiceProvider
@@ -162,25 +166,29 @@ public sealed class CatalogPriceConcurrencySqlServerTests
 
         var barrier = new PriceReadBarrierInterceptor();
 
-        await using var firstScope = _fixture.CreateScope();
-        await using var secondScope = _fixture.CreateScope();
-        await using var firstDb = CreateDbContext(firstScope, barrier);
-        await using var secondDb = CreateDbContext(secondScope, barrier);
-
-        var firstService = new PriceProposalService(
-            firstDb,
-            firstScope.ServiceProvider.GetRequiredService<IClock>());
-        var secondService = new PriceProposalService(
-            secondDb,
-            secondScope.ServiceProvider.GetRequiredService<IClock>());
-
-        var results = await Task.WhenAll(
-            firstService.ApproveAsync(proposalId),
-            secondService.ApproveAsync(proposalId));
-
-        Assert.Equal(2, barrier.Arrivals);
-        Assert.Single(results, result => result.IsSuccess);
-        Assert.Single(results, result => !result.IsSuccess);
+        {
+            await using var firstScope = _fixture.CreateScope();
+            await using var secondScope = _fixture.CreateScope();
+            await using var firstDb = CreateDbContext(firstScope, barrier);
+            await using var secondDb = CreateDbContext(secondScope, barrier);
+    
+            var firstService = new PriceProposalService(
+                firstDb,
+                firstScope.ServiceProvider.GetRequiredService<IClock>());
+            var secondService = new PriceProposalService(
+                secondDb,
+                secondScope.ServiceProvider.GetRequiredService<IClock>());
+    
+            var results = await Task.WhenAll(
+                firstService.ApproveAsync(proposalId),
+                secondService.ApproveAsync(proposalId));
+    
+            Assert.Equal(2, barrier.Arrivals);
+            Assert.Single(results, result => result.IsSuccess);
+            Assert.Single(results, result => !result.IsSuccess);
+    
+    
+        }
 
         await using var verificationScope = _fixture.CreateScope();
         var verificationDb = verificationScope.ServiceProvider
