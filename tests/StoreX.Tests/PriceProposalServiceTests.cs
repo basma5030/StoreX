@@ -211,6 +211,42 @@ public class PriceProposalServiceTests
         Assert.Equal(PriceProposalStatus.Rejected, proposalInDb.Status);
     }
 
+
+    [Fact]
+    public async Task ApproveAsync_WhenCurrentPriceStartsAtApprovalTime_ShouldReturnConflictInsteadOfThrowing()
+    {
+        var expectedNow = new DateTime(2026, 11, 29, 12, 30, 0, DateTimeKind.Utc);
+        using var factory = new StoreXApiFactory(clock: new FixedClock(expectedNow));
+        using var scope = factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<StoreX.Api.Infrastructure.Persistence.StoreXDbContext>();
+        var service = scope.ServiceProvider.GetRequiredService<IPriceProposalService>();
+
+        var category = new Category("C1", "Cat 1");
+        var unit = new Unit("U1", "Unit 1");
+        var item = new Item("I1", "Item 1", category.Id, unit.Id);
+        var currentPrice = new Price(item.Id, 100m, expectedNow);
+        dbContext.AddRange(category, unit, item, currentPrice);
+        await dbContext.SaveChangesAsync();
+
+        var createResult = await service.CreateAsync(new CreatePriceProposalRequest(
+            new List<PriceProposalLineRequest> { new(item.Id, 150m) }));
+        Assert.True(createResult.IsSuccess);
+
+        var approveResult = await service.ApproveAsync(createResult.Value!.Id);
+
+        Assert.True(approveResult.IsFailure);
+        Assert.Equal(PriceProposalErrors.PriceStartDateConflictCode, approveResult.Error!.Code);
+
+        var pricesInDb = await dbContext.Prices.AsNoTracking()
+            .Where(price => price.ItemId == item.Id).ToListAsync();
+        var onlyPrice = Assert.Single(pricesInDb);
+        Assert.Null(onlyPrice.ValidToUtc);
+
+        var proposalInDb = await dbContext.PriceProposals.AsNoTracking()
+            .SingleAsync(proposal => proposal.Id == createResult.Value.Id);
+        Assert.Equal(PriceProposalStatus.Pending, proposalInDb.Status);
+    }
+
     private sealed class FixedClock(DateTime utcNow) : IClock
     {
         public DateTime UtcNow { get; } = utcNow;
