@@ -19,6 +19,7 @@ public sealed class EfBranchUserAssignmentChecker : IBranchUserAssignmentChecker
     {
         return _dbContext.Users
             .IgnoreQueryFilters()
+            // Archived users count too: restoring one must not point at a missing branch.
             .AnyAsync(
                 user => user.BranchId == branchId,
                 cancellationToken);
