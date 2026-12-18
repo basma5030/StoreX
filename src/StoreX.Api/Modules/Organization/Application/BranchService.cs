@@ -10,10 +10,17 @@ namespace StoreX.Api.Modules.Organization.Application;
 public sealed class BranchService : IBranchService, IBranchLookup
 {
     private readonly StoreXDbContext _dbContext;
+    private readonly IBranchUserAssignmentChecker? _assignmentChecker;
+    private readonly IIdentityTransaction _identityTransaction;
 
-    public BranchService(StoreXDbContext dbContext)
+    public BranchService(
+        StoreXDbContext dbContext,
+        IBranchUserAssignmentChecker? assignmentChecker,
+        IIdentityTransaction identityTransaction)
     {
         _dbContext = dbContext;
+        _assignmentChecker = assignmentChecker;
+        _identityTransaction = identityTransaction;
     }
 
     public async Task<BranchLookupResponse?> FindByIdAsync(
@@ -161,14 +168,29 @@ public sealed class BranchService : IBranchService, IBranchLookup
         Guid id,
         CancellationToken cancellationToken = default)
     {
+        await using var transaction = await _identityTransaction.BeginAsync(
+            cancellationToken: cancellationToken);
+        await _identityTransaction.AcquireApplicationLockAsync(
+            $"StoreX:BranchAssignment:{id:N}",
+            cancellationToken);
+
         var branch = await _dbContext.Branches
             .FirstOrDefaultAsync(branch => branch.Id == id, cancellationToken);
 
         if (branch is null)
             return Result.Failure(BranchErrors.NotFound);
 
+        var hasAssignedUsers = _assignmentChecker is not null
+            ? await _assignmentChecker.HasAssignedUsersAsync(id, cancellationToken)
+            : await _dbContext.Users.IgnoreQueryFilters()
+                .AnyAsync(user => user.BranchId == id, cancellationToken);
+
+        if (hasAssignedUsers)
+            return Result.Failure(BranchErrors.AssignedUsers);
+
         _dbContext.Branches.Remove(branch);
         await _dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Result.Success();
     }

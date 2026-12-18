@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StoreX.Api.Infrastructure.Persistence;
 using StoreX.Api.Modules.Catalog.Domain;
@@ -131,6 +132,7 @@ public sealed class CatalogValidationIntegrationTests
     {
         using var factory = new StoreXApiFactory();
         using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
+        using var approverClient = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
         var itemId = await SeedItemAsync(factory);
 
         var createResponse = await client.PostAsJsonAsync(
@@ -152,17 +154,67 @@ public sealed class CatalogValidationIntegrationTests
         var proposal = await createResponse.Content.ReadFromJsonAsync<PriceProposalResponseForTest>();
         Assert.NotNull(proposal);
 
-        var approveResponse = await client.PostAsync(
+        var approveResponse = await approverClient.PostAsync(
             $"/api/price-proposals/{proposal.Id}/approve",
             content: null);
 
         Assert.Equal(HttpStatusCode.OK, approveResponse.StatusCode);
 
-        var rejectResponse = await client.PostAsync(
+        var rejectResponse = await approverClient.PostAsync(
             $"/api/price-proposals/{proposal.Id}/reject",
             content: null);
 
         Assert.Equal(HttpStatusCode.Conflict, rejectResponse.StatusCode);
+    }
+
+
+    [Fact]
+    public async Task ApprovePriceProposal_ByItsCreator_ShouldReturnForbiddenAndKeepItPending()
+    {
+        using var factory = new StoreXApiFactory();
+        using var creatorClient = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
+        var itemId = await SeedItemAsync(factory);
+
+        var createResponse = await creatorClient.PostAsJsonAsync(
+            "/api/price-proposals",
+            new
+            {
+                Lines = new[]
+                {
+                    new
+                    {
+                        ItemId = itemId,
+                        ProposedAmount = 40m
+                    }
+                }
+            });
+
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var proposal = await createResponse.Content.ReadFromJsonAsync<PriceProposalResponseForTest>();
+        Assert.NotNull(proposal);
+
+        var selfApproveResponse = await creatorClient.PostAsync(
+            $"/api/price-proposals/{proposal.Id}/approve",
+            content: null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, selfApproveResponse.StatusCode);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<StoreXDbContext>();
+            var stored = await dbContext.PriceProposals.SingleAsync(item => item.Id == proposal.Id);
+            Assert.Equal(PriceProposalStatus.Pending, stored.Status);
+            Assert.DoesNotContain(
+                await dbContext.Prices.ToListAsync(),
+                price => price.ItemId == itemId);
+        }
+
+        using var approverClient = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
+        var approveResponse = await approverClient.PostAsync(
+            $"/api/price-proposals/{proposal.Id}/approve",
+            content: null);
+
+        Assert.Equal(HttpStatusCode.OK, approveResponse.StatusCode);
     }
 
     private static async Task<(Guid CategoryId, Guid UnitId)> SeedCategoryAndUnitAsync(

@@ -1,6 +1,47 @@
 @StoreX.Api_HostAddress = http://localhost:5053
+@accessToken = paste-access-token-here
+@refreshToken = paste-refresh-token-here
 
-GET {{StoreX.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### Health check
+GET {{StoreX.Api_HostAddress}}/health
 
-###
+### Login
+POST {{StoreX.Api_HostAddress}}/api/identity/login
+Content-Type: application/json
+
+{
+  "userName": "admin",
+  "password": "your-password"
+}
+
+### Refresh access token
+POST {{StoreX.Api_HostAddress}}/api/identity/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Revoke refresh token
+POST {{StoreX.Api_HostAddress}}/api/identity/revoke
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### List users
+GET {{StoreX.Api_HostAddress}}/api/identity/users
+Authorization: Bearer {{accessToken}}
+
+### List branches
+GET {{StoreX.Api_HostAddress}}/api/branches?pageNumber=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+
+### List items
+GET {{StoreX.Api_HostAddress}}/api/items?pageNumber=1&pageSize=20
+Authorization: Bearer {{accessToken}}
+
+### List price proposals
+GET {{StoreX.Api_HostAddress}}/api/price-proposals?pageNumber=1&pageSize=20
+Authorization: Bearer {{accessToken}}

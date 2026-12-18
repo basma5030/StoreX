@@ -262,6 +262,7 @@ builder.Services.AddStoreXSeeder<OrganizationSeeder>();
 builder.Services.AddStoreXSeeder<CatalogSeeder>();
 builder.Services.AddStoreXSeeder<IdentityPermissionSeeder>();
 builder.Services.AddStoreXSeeder<BootstrapAdminSeeder>();
+builder.Services.AddScoped<IBranchUserAssignmentChecker, EfBranchUserAssignmentChecker>();
 builder.Services.AddScoped<BranchService>();
 builder.Services.AddScoped<IBranchService>(
     serviceProvider => serviceProvider.GetRequiredService<BranchService>());
@@ -327,6 +328,17 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
+
+    options.AddPolicy("token", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
 });
 
 // Register Health Checks
@@ -337,6 +349,7 @@ builder.Services
 var app = builder.Build();
 app.UseExceptionHandler();
 app.UseForwardedHeaders();
+app.UseHttpsRedirection();
 app.UseRateLimiter();
 
 // Initialize database before accepting requests.
@@ -373,8 +386,6 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
-
-app.UseHttpsRedirection();
 
 // Health Check Endpoint
 app.MapHealthChecks("/health");

@@ -130,6 +130,7 @@ public static class BranchEndpoints
             BranchErrors.NotFoundCode => StatusCodes.Status404NotFound,
             BranchErrors.DuplicateCodeCode => StatusCodes.Status409Conflict,
             BranchErrors.ValidationCode => StatusCodes.Status400BadRequest,
+            BranchErrors.AssignedUsersCode => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest
         };
 

@@ -1,6 +1,6 @@
 using System.Data;
 
-namespace StoreX.Api.Modules.Identity.Application.Abstractions;
+namespace StoreX.Api.Shared;
 
 public interface IIdentityTransaction
 {

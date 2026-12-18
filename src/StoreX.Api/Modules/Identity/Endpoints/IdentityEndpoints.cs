@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using StoreX.Api.Modules.Identity.Application;
 
 namespace StoreX.Api.Modules.Identity.Endpoints;
@@ -64,6 +65,7 @@ public static class IdentityEndpoints
             return Results.Ok(result.Value);
         })
 .AllowAnonymous()
+.RequireRateLimiting("token")
 .WithName("RefreshToken");
         group.MapPost("/revoke", async (
             [FromBody] RevokeTokenRequest request,
@@ -87,6 +89,7 @@ public static class IdentityEndpoints
             return Results.NoContent();
         })
         .AllowAnonymous()
+        .RequireRateLimiting("token")
         .WithName("RevokeToken");
 
         return app;

@@ -11,11 +11,16 @@ public sealed class PriceProposalService : IPriceProposalService
 {
     private readonly StoreXDbContext _dbContext;
     private readonly IClock _clock;
+    private readonly ICurrentUser _currentUser;
 
-    public PriceProposalService(StoreXDbContext dbContext, IClock clock)
+    public PriceProposalService(
+        StoreXDbContext dbContext,
+        IClock clock,
+        ICurrentUser currentUser)
     {
         _dbContext = dbContext;
         _clock = clock;
+        _currentUser = currentUser;
     }
 
     public async Task<Result<PriceProposalResponse>> CreateAsync(
@@ -121,6 +126,11 @@ public sealed class PriceProposalService : IPriceProposalService
         if (proposal is null)
             return Result<PriceProposalResponse>.Failure(PriceProposalErrors.NotFound);
 
+        if (IsCreatedByCurrentUser(proposal))
+        {
+            return Result<PriceProposalResponse>.Failure(PriceProposalErrors.SelfApproval);
+        }
+
         try
         {
             var itemIds = proposal.Lines.Select(line => line.ItemId).ToArray();
@@ -148,8 +158,14 @@ public sealed class PriceProposalService : IPriceProposalService
                     PriceProposalErrors.Concurrency);
             }
 
-            proposal.Approve();
             var now = _clock.UtcNow;
+            if (currentPrices.Any(price => price.ValidFromUtc >= now))
+            {
+                return Result<PriceProposalResponse>.Failure(
+                    PriceProposalErrors.PriceStartsAfterApproval);
+            }
+
+            proposal.Approve();
 
             foreach (var line in proposal.Lines)
             {
@@ -238,6 +254,18 @@ public sealed class PriceProposalService : IPriceProposalService
     {
         return Result<PriceProposalResponse>.Failure(
             PriceProposalErrors.Validation(description));
+    }
+
+    private bool IsCreatedByCurrentUser(PriceProposal proposal)
+    {
+        if (_currentUser.UserId is not Guid currentUserId ||
+            string.IsNullOrWhiteSpace(proposal.CreatedBy))
+        {
+            return false;
+        }
+
+        return Guid.TryParse(proposal.CreatedBy, out var creatorId) &&
+               creatorId == currentUserId;
     }
 
     private static bool IsUniquePriceViolation(DbUpdateException exception)

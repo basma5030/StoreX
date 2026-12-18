@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using StoreX.Api.Infrastructure.Persistence;
-using StoreX.Api.Modules.Identity.Application.Abstractions;
+using StoreX.Api.Shared;
 using StoreX.Api.Shared.Authorization;
 using StoreX.Api.Modules.Identity.Domain;
 

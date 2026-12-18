@@ -76,6 +76,12 @@ public sealed class UserManagementService
         if (scopeError is not null)
             return Result<UserResponse>.Failure(scopeError);
 
+        await using var branchTransaction = request.BranchId is Guid requestedBranchId
+            ? await _identityTransaction.BeginAsync()
+            : null;
+        if (request.BranchId is Guid branchId)
+            await AcquireBranchLocksAsync(branchId);
+
         var branchError = await ValidateBranchAsync(request.BranchId);
         if (branchError is not null)
             return Result<UserResponse>.Failure(branchError);
@@ -104,6 +110,9 @@ public sealed class UserManagementService
             return Result<UserResponse>.Failure(
                 new Error("Identity.UserCreationFailed", description));
         }
+
+        if (branchTransaction is not null)
+            await branchTransaction.CommitAsync();
 
         return Result<UserResponse>.Success(
             new UserResponse(
@@ -183,16 +192,27 @@ public sealed class UserManagementService
         if (branchScopeError is not null)
             return Result<UserResponse>.Failure(branchScopeError);
 
-        var branchError = await ValidateBranchAssignmentAsync(
-            user,
-            request.BranchId);
-        if (branchError is not null)
-            return Result<UserResponse>.Failure(branchError);
-
         var branchChanged = user.BranchId != request.BranchId;
         await using var transaction = branchChanged
             ? await _identityTransaction.BeginAsync()
             : null;
+
+        if (branchChanged)
+        {
+            var branchIds = new[] { user.BranchId, request.BranchId }
+                .Where(id => id.HasValue)
+                .Select(id => id!.Value)
+                .Distinct()
+                .OrderBy(id => id)
+                .ToArray();
+
+            foreach (var branchId in branchIds)
+                await AcquireBranchLocksAsync(branchId);
+        }
+
+        var branchError = await ValidateBranchAssignmentAsync(user, request.BranchId);
+        if (branchError is not null)
+            return Result<UserResponse>.Failure(branchError);
 
         user.DisplayName = displayName;
         user.Email = email;
@@ -242,6 +262,13 @@ public sealed class UserManagementService
         var accessError = await ValidateTargetUserAccessAsync(user);
         if (accessError is not null)
             return Result.Failure(accessError);
+
+        if (_currentUser.UserId == userId)
+        {
+            return Result.Failure(new Error(
+                "Identity.CannotDeactivateSelf",
+                "You cannot deactivate your own account."));
+        }
 
         await using var transaction = await _identityTransaction.BeginAsync(
             System.Data.IsolationLevel.Serializable);
@@ -692,6 +719,11 @@ public sealed class UserManagementService
         Guid roleId,
         Guid permissionId)
     {
+        if (!await IsCurrentUserAdminAsync())
+            return Result.Failure(new Error(
+                "Identity.PermissionManagementDenied",
+                "Only an administrator can manage role permissions."));
+
         var role = await _roleManager.FindByIdAsync(roleId.ToString());
 
         if (role is null)
@@ -742,6 +774,11 @@ public sealed class UserManagementService
         Guid roleId,
         Guid permissionId)
     {
+        if (!await IsCurrentUserAdminAsync())
+            return Result.Failure(new Error(
+                "Identity.PermissionManagementDenied",
+                "Only an administrator can manage role permissions."));
+
         var role = await _roleManager.FindByIdAsync(roleId.ToString());
 
         if (role is null)
@@ -785,6 +822,12 @@ public sealed class UserManagementService
         return await _permissionStore.GetByRoleIdAsync(roleId);
     }
 
+    private async Task AcquireBranchLocksAsync(Guid branchId)
+    {
+        await _identityTransaction.AcquireApplicationLockAsync(
+            $"StoreX:BranchAssignment:{branchId:N}");
+    }
+
     private async Task<bool> IsCurrentUserAdminAsync()
     {
         if (_currentUser.UserId is not Guid currentUserId)
@@ -819,6 +862,12 @@ public sealed class UserManagementService
             return new Error("Identity.BranchAccessDenied",
                 "You can only manage users within your assigned branch.");
 
+        // Branch-scoped users must never manage administrator accounts.
+        var targetRoles = await _userManager.GetRolesAsync(targetUser);
+        if (targetRoles.Contains(IdentityRoles.Admin, StringComparer.OrdinalIgnoreCase))
+            return new Error("Identity.AdminAccountAccessDenied",
+                "Only an administrator can manage an administrator account.");
+
         return null;
     }
 
@@ -840,7 +889,7 @@ public sealed class UserManagementService
             return false;
 
         var roles = await _userManager.GetRolesAsync(user);
-        if (!roles.Contains(IdentityRoles.Admin))
+        if (!roles.Contains(IdentityRoles.Admin, StringComparer.OrdinalIgnoreCase))
             return false;
 
         var activeAdminCount = await _userQuery.CountActiveAdminsAsync();
