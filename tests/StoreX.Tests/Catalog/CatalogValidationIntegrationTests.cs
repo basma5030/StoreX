@@ -131,6 +131,7 @@ public sealed class CatalogValidationIntegrationTests
     {
         using var factory = new StoreXApiFactory();
         using var client = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
+        using var approverClient = await StoreXTestClient.CreateAuthenticatedClientAsync(factory);
         var itemId = await SeedItemAsync(factory);
 
         var createResponse = await client.PostAsJsonAsync(
@@ -152,13 +153,13 @@ public sealed class CatalogValidationIntegrationTests
         var proposal = await createResponse.Content.ReadFromJsonAsync<PriceProposalResponseForTest>();
         Assert.NotNull(proposal);
 
-        var approveResponse = await client.PostAsync(
+        var approveResponse = await approverClient.PostAsync(
             $"/api/price-proposals/{proposal.Id}/approve",
             content: null);
 
         Assert.Equal(HttpStatusCode.OK, approveResponse.StatusCode);
 
-        var rejectResponse = await client.PostAsync(
+        var rejectResponse = await approverClient.PostAsync(
             $"/api/price-proposals/{proposal.Id}/reject",
             content: null);
 
