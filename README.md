@@ -1,34 +1,59 @@
 # StoreX
 
-StoreX is a modular-monolith business management API built with ASP.NET Core and Entity Framework Core.
+StoreX is an ASP.NET Core (.NET 10) Web API built as a **modular monolith**, backed by SQL Server through Entity Framework Core.
+
+Implemented modules:
+
+- **Identity**: users, roles, permissions, JWT access tokens and rotating refresh tokens.
+- **Organization**: branches.
+- **Catalog**: categories, units, items, prices and price proposals with an approval workflow.
+
+Accounting, Parties and Treasury are scaffolded for future work. See [docs/architecture/module-guide.md](docs/architecture/module-guide.md) for module rules.
 
 ## Requirements
 
-- .NET SDK 10
-- SQL Server (SQL Server Express is suitable for local development)
+- .NET SDK 10 (version pinned in `global.json`)
+- SQL Server (local instance, Docker or Azure SQL)
 
-## Local setup
+## Configuration
 
-1. Configure the `StoreX` connection string using user secrets or environment-specific configuration.
-2. Configure JWT settings: `Jwt:SecretKey` (at least 32 UTF-8 bytes), `Jwt:Issuer`, and `Jwt:Audience`.
-3. Configure bootstrap administrator settings when running the API for the first time.
-4. From the repository root, run:
+`appsettings.json` contains no secrets. Set the values with user secrets for local development:
 
-   ```powershell
-   dotnet restore .\StoreX.sln
-   dotnet build .\StoreX.sln
-   dotnet test .\StoreX.sln
-   ```
+```bash
+cd src/StoreX.Api
+dotnet user-secrets set "ConnectionStrings:StoreX" "Server=localhost;Database=StoreX;Trusted_Connection=True;TrustServerCertificate=True"
+dotnet user-secrets set "Jwt:SecretKey" "<at least 32 bytes>"
+dotnet user-secrets set "Jwt:Issuer" "StoreX"
+dotnet user-secrets set "Jwt:Audience" "StoreX"
 
-## SQL Server integration tests
-
-Set `STOREX_SQLSERVER_TEST_CONNECTION` to a SQL Server connection string whose initial catalog is `StoreX_IntegrationTests`. The test fixture creates a uniquely named temporary database, applies the current migrations, and drops that temporary database when the fixture is disposed. The existing `StoreX_IntegrationTests` database is not modified.
-
-Example PowerShell:
-
-```powershell
-$env:STOREX_SQLSERVER_TEST_CONNECTION = "Server=localhost;Database=StoreX_IntegrationTests;Integrated Security=True;TrustServerCertificate=True;MultipleActiveResultSets=True"
-dotnet test .\StoreX.sln
+# Optional: creates the first Admin when the database has no users yet
+dotnet user-secrets set "Identity:BootstrapAdmin:UserName" "admin"
+dotnet user-secrets set "Identity:BootstrapAdmin:Email" "admin@example.com"
+dotnet user-secrets set "Identity:BootstrapAdmin:DisplayName" "Administrator"
+dotnet user-secrets set "Identity:BootstrapAdmin:Password" "<strong password>"
 ```
 
-Never commit production credentials or signing keys.
+Optional settings: `Jwt:ExpirationInMinutes` (default 60), `Jwt:RefreshTokenExpirationInDays` (default 7), and `ReverseProxy:KnownProxies` (trusted proxy IPs for forwarded headers).
+
+## Run
+
+```bash
+dotnet run --project src/StoreX.Api
+```
+
+The API applies pending migrations and runs the seeders on startup. In Development, the OpenAPI document and the Scalar UI are mapped. Health check: `GET /health`. Sample requests are in `src/StoreX.Api/StoreX.Api.http`.
+
+## Test
+
+```bash
+dotnet test
+```
+
+SQL Server integration tests are skipped unless `STOREX_SQLSERVER_TEST_CONNECTION` is set to a connection string. CI sets it and runs them against a SQL Server container.
+
+## Migrations
+
+```bash
+dotnet tool restore
+dotnet ef migrations add <Name> --project src/StoreX.Api --output-dir Infrastructure/Persistence/Migrations
+```
