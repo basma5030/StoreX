@@ -20,7 +20,7 @@ public sealed class EfBranchUserAssignmentChecker : IBranchUserAssignmentChecker
         return _dbContext.Users
             .IgnoreQueryFilters()
             .AnyAsync(
-                user => user.BranchId == branchId && !user.IsDeleted,
+                user => user.BranchId == branchId,
                 cancellationToken);
     }
 }
