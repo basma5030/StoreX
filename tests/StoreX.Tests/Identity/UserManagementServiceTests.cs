@@ -1930,4 +1930,132 @@ public class UserManagementServiceTests
         _transactionScope.Verify(x => x.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    private Guid ActAsBranchEmployee()
+    {
+        var callerId = _currentUser.Object.UserId!.Value;
+        var branchId = Guid.NewGuid();
+        var caller = new ApplicationUser
+        {
+            Id = callerId,
+            UserName = "branch-manager",
+            BranchId = branchId,
+            IsActive = true
+        };
+
+        _currentUser.Setup(x => x.BranchId).Returns(branchId);
+        _userManager.Setup(x => x.FindByIdAsync(callerId.ToString()))
+            .ReturnsAsync(caller);
+        _userManager.Setup(x => x.GetRolesAsync(caller))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+
+        return branchId;
+    }
+
+    [Fact]
+    public async Task BranchScopedUser_CannotManageAdministratorAssignedToSameBranch()
+    {
+        var branchId = ActAsBranchEmployee();
+        var adminId = Guid.NewGuid();
+        var admin = new ApplicationUser
+        {
+            Id = adminId,
+            UserName = "branch-admin",
+            DisplayName = "Branch Admin",
+            Email = "admin@storex.test",
+            BranchId = branchId,
+            IsActive = true
+        };
+
+        _userManager.Setup(x => x.FindByIdAsync(adminId.ToString())).ReturnsAsync(admin);
+        _userManager.Setup(x => x.GetRolesAsync(admin))
+            .ReturnsAsync(new List<string> { IdentityRoles.Admin });
+        _userQuery.Setup(x => x.FindIncludingDeletedAsync(adminId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(admin);
+        _userQuery.Setup(x => x.CountActiveAdminsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(5);
+
+        var get = await _service.GetUserByIdAsync(adminId);
+        var update = await _service.UpdateUserAsync(adminId,
+            new UpdateUserRequest("Hijacked", "attacker@storex.test", branchId));
+        var deactivate = await _service.DeactivateUserAsync(adminId);
+        var activate = await _service.ActivateUserAsync(adminId);
+        var archive = await _service.ArchiveUserAsync(adminId);
+        var restore = await _service.RestoreUserAsync(adminId);
+        var assignRole = await _service.AssignRoleAsync(adminId, IdentityRoles.Employee);
+        var roles = await _service.GetUserRolesAsync(adminId);
+
+        Assert.All(new[] { get.Error, update.Error, deactivate.Error, activate.Error,
+                archive.Error, restore.Error, assignRole.Error },
+            error => Assert.Equal("Identity.AdminAccountAccessDenied", error!.Code));
+        Assert.Empty(roles);
+        Assert.Equal("Branch Admin", admin.DisplayName);
+        Assert.Equal("admin@storex.test", admin.Email);
+        Assert.True(admin.IsActive);
+        Assert.False(admin.IsDeleted);
+        _userManager.Verify(x => x.UpdateAsync(It.IsAny<ApplicationUser>()), Times.Never);
+        _userManager.Verify(x => x.AddToRoleAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task BranchScopedUser_CanStillManageEmployeeInSameBranch()
+    {
+        var branchId = ActAsBranchEmployee();
+        var targetId = Guid.NewGuid();
+        var target = new ApplicationUser
+        {
+            Id = targetId,
+            UserName = "same-branch-employee",
+            DisplayName = "Employee",
+            Email = "employee@storex.test",
+            BranchId = branchId,
+            IsActive = true
+        };
+
+        _userManager.Setup(x => x.FindByIdAsync(targetId.ToString())).ReturnsAsync(target);
+        _userManager.Setup(x => x.GetRolesAsync(target))
+            .ReturnsAsync(new List<string> { IdentityRoles.Employee });
+
+        var result = await _service.GetUserByIdAsync(targetId);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(targetId, result.Value!.Id);
+    }
+
+    [Fact]
+    public async Task DeactivateUserAsync_WhenTargetIsCurrentUser_ShouldFail()
+    {
+        var currentUserId = _currentUser.Object.UserId!.Value;
+
+        var result = await _service.DeactivateUserAsync(currentUserId);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.CannotDeactivateSelf", result.Error.Code);
+        _userManager.Verify(x => x.UpdateAsync(It.IsAny<ApplicationUser>()), Times.Never);
+        _identityTransaction.Verify(x => x.BeginAsync(
+            It.IsAny<System.Data.IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AssignPermissionToRoleAsync_WhenCurrentUserIsNotAdmin_ShouldFail()
+    {
+        ActAsBranchEmployee();
+        var result = await _service.AssignPermissionToRoleAsync(Guid.NewGuid(), Guid.NewGuid());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.PermissionManagementDenied", result.Error.Code);
+        _permissionStore.Verify(x => x.AddToRole(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
+        _permissionStore.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RemovePermissionFromRoleAsync_WhenCurrentUserIsNotAdmin_ShouldFail()
+    {
+        ActAsBranchEmployee();
+        var result = await _service.RemovePermissionFromRoleAsync(Guid.NewGuid(), Guid.NewGuid());
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("Identity.PermissionManagementDenied", result.Error.Code);
+        _permissionStore.Verify(x => x.RemoveFromRole(It.IsAny<RolePermission>()), Times.Never);
+        _permissionStore.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
 }
