@@ -65,7 +65,7 @@ public static class IdentityEndpoints
             return Results.Ok(result.Value);
         })
 .AllowAnonymous()
-.RequireRateLimiting("refresh-revoke")
+.RequireRateLimiting("token")
 .WithName("RefreshToken");
         group.MapPost("/revoke", async (
             [FromBody] RevokeTokenRequest request,
