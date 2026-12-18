@@ -11,11 +11,16 @@ public sealed class PriceProposalService : IPriceProposalService
 {
     private readonly StoreXDbContext _dbContext;
     private readonly IClock _clock;
+    private readonly ICurrentUser? _currentUser;
 
-    public PriceProposalService(StoreXDbContext dbContext, IClock clock)
+    public PriceProposalService(
+        StoreXDbContext dbContext,
+        IClock clock,
+        ICurrentUser? currentUser = null)
     {
         _dbContext = dbContext;
         _clock = clock;
+        _currentUser = currentUser;
     }
 
     public async Task<Result<PriceProposalResponse>> CreateAsync(
@@ -121,6 +126,15 @@ public sealed class PriceProposalService : IPriceProposalService
         if (proposal is null)
             return Result<PriceProposalResponse>.Failure(PriceProposalErrors.NotFound);
 
+        if (_currentUser?.UserId is Guid currentUserId &&
+            string.Equals(
+                proposal.CreatedBy,
+                currentUserId.ToString(),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<PriceProposalResponse>.Failure(PriceProposalErrors.SelfApproval);
+        }
+
         try
         {
             var itemIds = proposal.Lines.Select(line => line.ItemId).ToArray();
@@ -148,8 +162,14 @@ public sealed class PriceProposalService : IPriceProposalService
                     PriceProposalErrors.Concurrency);
             }
 
-            proposal.Approve();
             var now = _clock.UtcNow;
+            if (currentPrices.Any(price => price.ValidFromUtc >= now))
+            {
+                return Result<PriceProposalResponse>.Failure(
+                    PriceProposalErrors.PriceStartDateConflict);
+            }
+
+            proposal.Approve();
 
             foreach (var line in proposal.Lines)
             {
