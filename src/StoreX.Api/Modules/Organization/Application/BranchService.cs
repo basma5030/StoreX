@@ -10,10 +10,14 @@ namespace StoreX.Api.Modules.Organization.Application;
 public sealed class BranchService : IBranchService, IBranchLookup
 {
     private readonly StoreXDbContext _dbContext;
+    private readonly IBranchUserAssignmentChecker? _assignmentChecker;
 
-    public BranchService(StoreXDbContext dbContext)
+    public BranchService(
+        StoreXDbContext dbContext,
+        IBranchUserAssignmentChecker? assignmentChecker = null)
     {
         _dbContext = dbContext;
+        _assignmentChecker = assignmentChecker;
     }
 
     public async Task<BranchLookupResponse?> FindByIdAsync(
@@ -166,6 +170,14 @@ public sealed class BranchService : IBranchService, IBranchLookup
 
         if (branch is null)
             return Result.Failure(BranchErrors.NotFound);
+
+        var hasAssignedUsers = _assignmentChecker is not null
+            ? await _assignmentChecker.HasAssignedUsersAsync(id, cancellationToken)
+            : await _dbContext.Users.IgnoreQueryFilters()
+                .AnyAsync(user => user.BranchId == id && !user.IsDeleted, cancellationToken);
+
+        if (hasAssignedUsers)
+            return Result.Failure(BranchErrors.AssignedUsers);
 
         _dbContext.Branches.Remove(branch);
         await _dbContext.SaveChangesAsync(cancellationToken);
